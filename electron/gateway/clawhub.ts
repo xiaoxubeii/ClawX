@@ -41,7 +41,7 @@ export class ClawHubService {
     private ansiRegex: RegExp;
 
     constructor() {
-        // Use the user's OpenClaw config directory (~/.openclaw) for skill management
+        // Use the managed OpenClaw state directory for skill management.
         // This avoids installing skills into the project's openclaw submodule
         this.workDir = getOpenClawConfigDir();
         ensureDir(this.workDir);

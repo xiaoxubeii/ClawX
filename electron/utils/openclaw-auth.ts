@@ -1,6 +1,6 @@
 /**
  * OpenClaw Auth Profiles Utility
- * Writes API keys to ~/.openclaw/agents/main/agent/auth-profiles.json
+ * Writes API keys to OpenClaw state dir agents/main/agent/auth-profiles.json
  * so the OpenClaw Gateway can load them for AI provider calls.
  *
  * All file I/O is asynchronous (fs/promises) to avoid blocking the
@@ -11,12 +11,12 @@
 import { access, mkdir, readFile, writeFile, readdir } from 'fs/promises';
 import { constants, Dirent } from 'fs';
 import { join } from 'path';
-import { homedir } from 'os';
 import {
   getProviderEnvVar,
   getProviderDefaultModel,
   getProviderConfig,
 } from './provider-registry';
+import { getOpenClawConfigDir } from './paths';
 
 const AUTH_STORE_VERSION = 1;
 const AUTH_PROFILE_FILENAME = 'auth-profiles.json';
@@ -80,10 +80,22 @@ interface AuthProfilesStore {
   lastGood?: Record<string, string>;
 }
 
+function getAgentsDir(): string {
+  return join(getOpenClawConfigDir(), 'agents');
+}
+
+function getAgentRuntimeDir(agentId = 'main'): string {
+  return join(getAgentsDir(), agentId, 'agent');
+}
+
+function getOpenClawConfigPath(): string {
+  return join(getOpenClawConfigDir(), 'openclaw.json');
+}
+
 // ── Auth Profiles I/O ────────────────────────────────────────────
 
 function getAuthProfilesPath(agentId = 'main'): string {
-  return join(homedir(), '.openclaw', 'agents', agentId, 'agent', AUTH_PROFILE_FILENAME);
+  return join(getAgentRuntimeDir(agentId), AUTH_PROFILE_FILENAME);
 }
 
 async function readAuthProfiles(agentId = 'main'): Promise<AuthProfilesStore> {
@@ -106,7 +118,7 @@ async function writeAuthProfiles(store: AuthProfilesStore, agentId = 'main'): Pr
 // ── Agent Discovery ──────────────────────────────────────────────
 
 async function discoverAgentIds(): Promise<string[]> {
-  const agentsDir = join(homedir(), '.openclaw', 'agents');
+  const agentsDir = getAgentsDir();
   try {
     if (!(await fileExists(agentsDir))) return ['main'];
     const entries: Dirent[] = await readdir(agentsDir, { withFileTypes: true });
@@ -124,14 +136,12 @@ async function discoverAgentIds(): Promise<string[]> {
 
 // ── OpenClaw Config Helpers ──────────────────────────────────────
 
-const OPENCLAW_CONFIG_PATH = join(homedir(), '.openclaw', 'openclaw.json');
-
 async function readOpenClawJson(): Promise<Record<string, unknown>> {
-  return (await readJsonFile<Record<string, unknown>>(OPENCLAW_CONFIG_PATH)) ?? {};
+  return (await readJsonFile<Record<string, unknown>>(getOpenClawConfigPath())) ?? {};
 }
 
 async function writeOpenClawJson(config: Record<string, unknown>): Promise<void> {
-  await writeJsonFile(OPENCLAW_CONFIG_PATH, config);
+  await writeJsonFile(getOpenClawConfigPath(), config);
 }
 
 // ── Exported Functions (all async) ───────────────────────────────
@@ -290,7 +300,7 @@ export async function removeProviderFromOpenClaw(provider: string): Promise<void
 
   // 2. Remove from models.json (per-agent model registry used by pi-ai directly)
   for (const id of agentIds) {
-    const modelsPath = join(homedir(), '.openclaw', 'agents', id, 'agent', 'models.json');
+    const modelsPath = join(getAgentRuntimeDir(id), 'models.json');
     try {
       if (await fileExists(modelsPath)) {
         const raw = await readFile(modelsPath, 'utf-8');
@@ -356,7 +366,7 @@ export function buildProviderEnvVars(providers: Array<{ type: string; apiKey: st
 
 /**
  * Update the OpenClaw config to use the given provider and model
- * Writes to ~/.openclaw/openclaw.json
+ * Writes to OpenClaw state config openclaw.json
  */
 export async function setOpenClawDefaultModel(
   provider: string,
@@ -645,7 +655,7 @@ export async function getActiveOpenClawProviders(): Promise<Set<string>> {
 }
 
 /**
- * Write the ClawX gateway token into ~/.openclaw/openclaw.json.
+ * Write the ClawX gateway token into OpenClaw state openclaw.json.
  */
 export async function syncGatewayTokenToConfig(token: string): Promise<void> {
   const config = await readOpenClawJson();
@@ -673,7 +683,7 @@ export async function syncGatewayTokenToConfig(token: string): Promise<void> {
 }
 
 /**
- * Ensure browser automation is enabled in ~/.openclaw/openclaw.json.
+ * Ensure browser automation is enabled in OpenClaw state openclaw.json.
  */
 export async function syncBrowserConfigToOpenClaw(): Promise<void> {
   const config = await readOpenClawJson();
@@ -719,7 +729,7 @@ export async function updateAgentModelProvider(
 ): Promise<void> {
   const agentIds = await discoverAgentIds();
   for (const agentId of agentIds) {
-    const modelsPath = join(homedir(), '.openclaw', 'agents', agentId, 'agent', 'models.json');
+    const modelsPath = join(getAgentRuntimeDir(agentId), 'models.json');
     let data: Record<string, unknown> = {};
     try {
       data = (await readJsonFile<Record<string, unknown>>(modelsPath)) ?? {};
@@ -764,7 +774,7 @@ export async function updateAgentModelProvider(
 }
 
 /**
- * Sanitize ~/.openclaw/openclaw.json before Gateway start.
+ * Sanitize OpenClaw state openclaw.json before Gateway start.
  *
  * Removes known-invalid keys that cause OpenClaw's strict Zod validation
  * to reject the entire config on startup.  Uses a conservative **blocklist**

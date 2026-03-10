@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   RefreshCw,
   Play,
@@ -55,6 +55,39 @@ interface VoiceCallPluginState {
   };
 }
 
+interface AssistantDataLayout {
+  root: string;
+  controlRoot: string;
+  openclawStateDir: string;
+  clawxConfigDir: string;
+  vaultDir: string;
+  memoryRootDir: string;
+  workspaceRootDir: string;
+  vectorStoreLanceDbDir: string;
+}
+
+interface AssistantDataHealth {
+  root: string;
+  writable: boolean;
+  missingDirs: string[];
+}
+
+interface ManagedOpenClawDrift {
+  driftDetected: boolean;
+}
+
+interface AssistantDataStatusPayload {
+  layout: AssistantDataLayout;
+  health: AssistantDataHealth;
+  drift: ManagedOpenClawDrift;
+}
+
+interface AssistantDataStatusResponse {
+  success: boolean;
+  data?: AssistantDataStatusPayload;
+  error?: string;
+}
+
 export function OpenClawManager() {
   const { t } = useTranslation('settings');
   const {
@@ -69,8 +102,10 @@ export function OpenClawManager() {
   const [openclawConfigDir, setOpenclawConfigDir] = useState('');
   const [openclawSkillsDir, setOpenclawSkillsDir] = useState('');
   const [loadingOpenclawMeta, setLoadingOpenclawMeta] = useState(false);
+  const [assistantDataChecking, setAssistantDataChecking] = useState(false);
   const [doctorRunning, setDoctorRunning] = useState<'none' | 'check' | 'fix'>('none');
   const [doctorResult, setDoctorResult] = useState<OpenClawDoctorResult | null>(null);
+  const [assistantDataStatus, setAssistantDataStatus] = useState<AssistantDataStatusPayload | null>(null);
 
   const [voiceCallLoading, setVoiceCallLoading] = useState(false);
   const [voiceCallSaving, setVoiceCallSaving] = useState(false);
@@ -101,14 +136,21 @@ export function OpenClawManager() {
     }
   };
 
-  const refreshOpenClawMeta = async () => {
+  const refreshOpenClawMeta = useCallback(async () => {
     setLoadingOpenclawMeta(true);
     setVoiceCallLoading(true);
     try {
-      const [status, configDir, skillsDir, voiceResp] = await Promise.all([
+      const [
+        openclawStatusInfo,
+        configDirPath,
+        skillsDirPath,
+        assistantDataResp,
+        voiceCallResp,
+      ] = await Promise.all([
         window.electron.ipcRenderer.invoke('openclaw:status') as Promise<OpenClawStatusInfo>,
         window.electron.ipcRenderer.invoke('openclaw:getConfigDir') as Promise<string>,
         window.electron.ipcRenderer.invoke('openclaw:getSkillsDir') as Promise<string>,
+        window.electron.ipcRenderer.invoke('assistantData:getStatus') as Promise<AssistantDataStatusResponse>,
         window.electron.ipcRenderer.invoke('voicecall:getConfig') as Promise<{
           success: boolean;
           data?: VoiceCallPluginState;
@@ -116,25 +158,47 @@ export function OpenClawManager() {
         }>,
       ]);
 
-      setOpenclawStatus(status);
-      setOpenclawConfigDir(configDir || '');
-      setOpenclawSkillsDir(skillsDir || '');
+      setOpenclawStatus(openclawStatusInfo);
+      setOpenclawConfigDir(configDirPath || '');
+      setOpenclawSkillsDir(skillsDirPath || '');
 
-      if (voiceResp.success && voiceResp.data) {
-        setVoiceCallEnabled(voiceResp.data.enabled);
-        setVoiceCallProvider(voiceResp.data.config.provider || 'mock');
-        setVoiceCallFromNumber(voiceResp.data.config.fromNumber || '');
-        setVoiceCallToNumber(voiceResp.data.config.toNumber || '');
-        const mode = voiceResp.data.config.outbound?.defaultMode;
+      if (assistantDataResp.success && assistantDataResp.data) {
+        setAssistantDataStatus(assistantDataResp.data);
+      } else if (assistantDataResp.error) {
+        toast.error(`${t('openclawManager.assistantDataLoadFailed')}: ${assistantDataResp.error}`);
+      }
+
+      if (voiceCallResp.success && voiceCallResp.data) {
+        setVoiceCallEnabled(voiceCallResp.data.enabled);
+        setVoiceCallProvider(voiceCallResp.data.config.provider || 'mock');
+        setVoiceCallFromNumber(voiceCallResp.data.config.fromNumber || '');
+        setVoiceCallToNumber(voiceCallResp.data.config.toNumber || '');
+        const mode = voiceCallResp.data.config.outbound?.defaultMode;
         setVoiceCallDefaultMode(mode === 'conversation' ? 'conversation' : 'notify');
-      } else if (voiceResp.error) {
-        toast.error(`${t('openclawManager.voiceCallLoadFailed')}: ${voiceResp.error}`);
+      } else if (voiceCallResp.error) {
+        toast.error(`${t('openclawManager.voiceCallLoadFailed')}: ${voiceCallResp.error}`);
       }
     } catch (error) {
       toast.error(`${t('openclawManager.loadFailed')}: ${String(error)}`);
     } finally {
       setLoadingOpenclawMeta(false);
       setVoiceCallLoading(false);
+    }
+  }, [t]);
+
+  const runAssistantDataHealthCheck = async () => {
+    setAssistantDataChecking(true);
+    try {
+      const resp = await window.electron.ipcRenderer.invoke('assistantData:runHealthCheck') as AssistantDataStatusResponse;
+      if (!resp.success || !resp.data) {
+        throw new Error(resp.error || 'Assistant_Data health check failed');
+      }
+      setAssistantDataStatus(resp.data);
+      toast.success(t('openclawManager.assistantDataHealthSuccess'));
+    } catch (error) {
+      toast.error(`${t('openclawManager.assistantDataHealthFailed')}: ${String(error)}`);
+    } finally {
+      setAssistantDataChecking(false);
     }
   };
 
@@ -218,7 +282,15 @@ export function OpenClawManager() {
 
   useEffect(() => {
     void refreshOpenClawMeta();
-  }, []);
+  }, [refreshOpenClawMeta]);
+
+  const assistantDataMissingCount = assistantDataStatus?.health.missingDirs.length ?? 0;
+  const assistantDataHealthy = Boolean(
+    assistantDataStatus &&
+    assistantDataStatus.health.writable &&
+    assistantDataMissingCount === 0 &&
+    !assistantDataStatus.drift.driftDetected
+  );
 
   return (
     <div className="space-y-6">
@@ -300,6 +372,107 @@ export function OpenClawManager() {
                 <Copy className="h-4 w-4 mr-2" />
                 {t('common:actions.copy')}
               </Button>
+            </div>
+          </div>
+
+          <Separator />
+
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <Label>{t('openclawManager.assistantDataTitle')}</Label>
+                <p className="text-sm text-muted-foreground">{t('openclawManager.assistantDataDescription')}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={assistantDataHealthy ? 'success' : 'destructive'}>
+                  {assistantDataHealthy
+                    ? t('openclawManager.assistantDataHealthy')
+                    : t('openclawManager.assistantDataAttention')}
+                </Badge>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => { void runAssistantDataHealthCheck(); }}
+                  disabled={assistantDataChecking}
+                >
+                  <RefreshCw className={`h-4 w-4 mr-2${assistantDataChecking ? ' animate-spin' : ''}`} />
+                  {t('openclawManager.assistantDataHealthCheck')}
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Badge variant={assistantDataStatus?.health.writable ? 'success' : 'destructive'}>
+                {assistantDataStatus?.health.writable
+                  ? t('openclawManager.assistantDataWritable')
+                  : t('openclawManager.assistantDataReadonly')}
+              </Badge>
+              <Badge variant={assistantDataMissingCount === 0 ? 'success' : 'destructive'}>
+                {t('openclawManager.assistantDataMissing', { count: assistantDataMissingCount })}
+              </Badge>
+              <Badge variant={assistantDataStatus?.drift.driftDetected ? 'destructive' : 'success'}>
+                {assistantDataStatus?.drift.driftDetected
+                  ? t('openclawManager.assistantDataDriftDetected')
+                  : t('openclawManager.assistantDataDriftClean')}
+              </Badge>
+            </div>
+
+            <div className="space-y-2">
+              <Label>{t('openclawManager.assistantDataRoot')}</Label>
+              <div className="flex gap-2">
+                <Input
+                  readOnly
+                  value={assistantDataStatus?.layout.root || ''}
+                  placeholder={t('openclawManager.pathUnavailable')}
+                  className="font-mono"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleOpenPath(assistantDataStatus?.layout.root || '')}
+                  disabled={!assistantDataStatus?.layout.root}
+                >
+                  <FolderOpen className="h-4 w-4 mr-2" />
+                  {t('openclawManager.openFolder')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleCopyPath(assistantDataStatus?.layout.root || '')}
+                  disabled={!assistantDataStatus?.layout.root}
+                >
+                  <Copy className="h-4 w-4 mr-2" />
+                  {t('common:actions.copy')}
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="space-y-1">
+                <Label>{t('openclawManager.assistantDataControl')}</Label>
+                <Input readOnly value={assistantDataStatus?.layout.controlRoot || ''} className="font-mono" />
+              </div>
+              <div className="space-y-1">
+                <Label>{t('openclawManager.assistantDataVault')}</Label>
+                <Input readOnly value={assistantDataStatus?.layout.vaultDir || ''} className="font-mono" />
+              </div>
+              <div className="space-y-1">
+                <Label>{t('openclawManager.assistantDataMemory')}</Label>
+                <Input readOnly value={assistantDataStatus?.layout.memoryRootDir || ''} className="font-mono" />
+              </div>
+              <div className="space-y-1">
+                <Label>{t('openclawManager.assistantDataWorkspace')}</Label>
+                <Input readOnly value={assistantDataStatus?.layout.workspaceRootDir || ''} className="font-mono" />
+              </div>
+              <div className="space-y-1">
+                <Label>{t('openclawManager.assistantDataVector')}</Label>
+                <Input readOnly value={assistantDataStatus?.layout.vectorStoreLanceDbDir || ''} className="font-mono" />
+              </div>
+              <div className="space-y-1">
+                <Label>{t('openclawManager.assistantDataOpenClawState')}</Label>
+                <Input readOnly value={assistantDataStatus?.layout.openclawStateDir || ''} className="font-mono" />
+              </div>
             </div>
           </div>
 

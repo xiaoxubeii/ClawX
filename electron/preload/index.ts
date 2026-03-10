@@ -26,6 +26,8 @@ const electronAPI = {
         // OpenClaw
         'openclaw:status',
         'openclaw:isReady',
+        'assistantData:getStatus',
+        'assistantData:runHealthCheck',
         // Shell
         'shell:openExternal',
         'shell:showItemInFolder',

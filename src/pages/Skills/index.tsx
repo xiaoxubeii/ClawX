@@ -637,7 +637,7 @@ export function Skills() {
     }
   }, [t]);
 
-  const [skillsDirPath, setSkillsDirPath] = useState('~/.openclaw/skills');
+  const [skillsDirPath, setSkillsDirPath] = useState('~/Assistant_Data/00_control/openclaw_state/skills');
 
   useEffect(() => {
     window.electron.ipcRenderer.invoke('openclaw:getSkillsDir')

@@ -3,7 +3,17 @@ import { constants } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 
-const DEFAULT_OPENCLAW_CONFIG_PATH = join(homedir(), '.openclaw', 'openclaw.json');
+function resolveDefaultOpenClawConfigPath(): string {
+  const explicitConfig = process.env.OPENCLAW_CONFIG_PATH?.trim();
+  if (explicitConfig) return explicitConfig;
+
+  const stateDir = process.env.OPENCLAW_STATE_DIR?.trim();
+  if (stateDir) return join(stateDir, 'openclaw.json');
+
+  return join(homedir(), 'Assistant_Data', '00_control', 'openclaw_state', 'openclaw.json');
+}
+
+const DEFAULT_OPENCLAW_CONFIG_PATH = resolveDefaultOpenClawConfigPath();
 const PRIMARY_PLUGIN_KEY = 'voice-call';
 const LEGACY_PLUGIN_KEY = 'voicecall';
 

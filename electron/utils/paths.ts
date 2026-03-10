@@ -7,6 +7,7 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { existsSync, mkdirSync, readFileSync, realpathSync } from 'fs';
 import { logger } from './logger';
+import { getAssistantDataLayout } from './assistant-data-paths';
 
 export {
   quoteForCmd,
@@ -30,7 +31,11 @@ export function expandPath(path: string): string {
  * Get OpenClaw config directory
  */
 export function getOpenClawConfigDir(): string {
-  return join(homedir(), '.openclaw');
+  const override = process.env.OPENCLAW_STATE_DIR?.trim();
+  if (override) {
+    return override;
+  }
+  return getAssistantDataLayout().openclawStateDir;
 }
 
 /**
@@ -44,7 +49,7 @@ export function getOpenClawSkillsDir(): string {
  * Get ClawX config directory
  */
 export function getClawXConfigDir(): string {
-  return join(homedir(), '.clawx');
+  return getAssistantDataLayout().clawxConfigDir;
 }
 
 /**
@@ -59,6 +64,13 @@ export function getLogsDir(): string {
  */
 export function getDataDir(): string {
   return app.getPath('userData');
+}
+
+/**
+ * Get Assistant_Data root directory
+ */
+export function getAssistantDataRootDir(): string {
+  return getAssistantDataLayout().root;
 }
 
 /**

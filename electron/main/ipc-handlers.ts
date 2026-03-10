@@ -80,6 +80,12 @@ import {
   getVoiceCallPluginState,
   saveVoiceCallPluginConfig,
 } from '../utils/voice-call';
+import {
+  ensureAssistantDataLayout,
+  getAssistantDataHealth,
+  getAssistantDataLayout,
+} from '../utils/assistant-data-paths';
+import { checkManagedOpenClawDrift } from '../utils/assistant-openclaw-control';
 
 /**
  * For custom/ollama providers, derive a unique key for OpenClaw config files
@@ -288,7 +294,7 @@ export function registerIpcHandlers(
 
 /**
  * Skill config IPC handlers
- * Direct read/write to ~/.openclaw/openclaw.json (bypasses Gateway RPC)
+ * Direct read/write to OpenClaw state openclaw.json (bypasses Gateway RPC)
  */
 function registerSkillConfigHandlers(): void {
   // Update skill config (apiKey and env)
@@ -796,8 +802,21 @@ function registerGatewayHandlers(
  * For checking package status and channel configuration
  */
 function registerOpenClawHandlers(): void {
+  async function collectAssistantDataStatus(): Promise<{
+    layout: ReturnType<typeof getAssistantDataLayout>;
+    health: Awaited<ReturnType<typeof getAssistantDataHealth>>;
+    drift: Awaited<ReturnType<typeof checkManagedOpenClawDrift>>;
+  }> {
+    const layout = getAssistantDataLayout();
+    const [health, drift] = await Promise.all([
+      getAssistantDataHealth(),
+      checkManagedOpenClawDrift(),
+    ]);
+    return { layout, health, drift };
+  }
+
   async function ensureDingTalkPluginInstalled(): Promise<{ installed: boolean; warning?: string }> {
-    const targetDir = join(homedir(), '.openclaw', 'extensions', 'dingtalk');
+    const targetDir = join(getOpenClawConfigDir(), 'extensions', 'dingtalk');
     const targetManifest = join(targetDir, 'openclaw.plugin.json');
 
     if (existsSync(targetManifest)) {
@@ -827,7 +846,7 @@ function registerOpenClawHandlers(): void {
     }
 
     try {
-      mkdirSync(join(homedir(), '.openclaw', 'extensions'), { recursive: true });
+      mkdirSync(join(getOpenClawConfigDir(), 'extensions'), { recursive: true });
       rmSync(targetDir, { recursive: true, force: true });
       cpSync(sourceDir, targetDir, { recursive: true, dereference: true });
 
@@ -859,17 +878,36 @@ function registerOpenClawHandlers(): void {
     return status.packageExists;
   });
 
+  ipcMain.handle('assistantData:getStatus', async () => {
+    try {
+      const status = await collectAssistantDataStatus();
+      return { success: true, data: status };
+    } catch (error) {
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('assistantData:runHealthCheck', async () => {
+    try {
+      await ensureAssistantDataLayout();
+      const status = await collectAssistantDataStatus();
+      return { success: true, data: status };
+    } catch (error) {
+      return { success: false, error: String(error) };
+    }
+  });
+
   // Get the resolved OpenClaw directory path (for diagnostics)
   ipcMain.handle('openclaw:getDir', () => {
     return getOpenClawDir();
   });
 
-  // Get the OpenClaw config directory (~/.openclaw)
+  // Get the OpenClaw config directory (managed OPENCLAW_STATE_DIR)
   ipcMain.handle('openclaw:getConfigDir', () => {
     return getOpenClawConfigDir();
   });
 
-  // Get the OpenClaw skills directory (~/.openclaw/skills)
+  // Get the OpenClaw skills directory (OPENCLAW_STATE_DIR/skills)
   ipcMain.handle('openclaw:getSkillsDir', () => {
     const dir = getOpenClawSkillsDir();
     ensureDir(dir);
@@ -2550,7 +2588,7 @@ function mimeToExt(mimeType: string): string {
   return '';
 }
 
-const OUTBOUND_DIR = join(homedir(), '.openclaw', 'media', 'outbound');
+const OUTBOUND_DIR = join(getOpenClawConfigDir(), 'media', 'outbound');
 
 /**
  * Generate a preview data URL for image files.
@@ -2582,7 +2620,7 @@ async function generateImagePreview(filePath: string, mimeType: string): Promise
 
 /**
  * File staging IPC handlers
- * Stage files to ~/.openclaw/media/outbound/ for gateway access
+ * Stage files to OpenClaw state media/outbound for gateway access
  */
 function registerFileHandlers(): void {
   // Stage files from real disk paths (used with dialog:open)
@@ -3272,7 +3310,7 @@ function registerTeamHandlers(teamOrchestrator: TeamOrchestrator, mainWindow: Br
  *
  * Performs a soft-delete of a session's JSONL transcript on disk.
  * sessionKey format: "agent:<agentId>:<suffix>" — e.g. "agent:main:session-1234567890".
- * The JSONL file lives at: ~/.openclaw/agents/<agentId>/sessions/<suffix>.jsonl
+ * The JSONL file lives at: OPENCLAW_STATE_DIR/agents/<agentId>/sessions/<suffix>.jsonl
  * Renaming to <suffix>.deleted.jsonl hides it from sessions.list and token-usage
  * (both already filter out filenames containing ".deleted.").
  */

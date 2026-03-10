@@ -20,6 +20,10 @@ import { isQuitting, setQuitting } from './app-state';
 import { applyProxySettings } from './proxy';
 import { getSetting } from '../utils/store';
 import { ensureBuiltinSkillsInstalled } from '../utils/skill-config';
+import {
+  configureAssistantDataEnvironment,
+} from '../utils/assistant-data-paths';
+import { applyManagedOpenClawConfig } from '../utils/assistant-openclaw-control';
 
 // Disable GPU hardware acceleration globally for maximum stability across
 // all GPU configurations (no GPU, integrated, discrete).
@@ -129,12 +133,19 @@ function createWindow(): BrowserWindow {
  * Initialize the application
  */
 async function initialize(): Promise<void> {
+  // Establish ClawHarbor control-plane filesystem before any module initializes
+  // userData-backed stores/loggers or OpenClaw runtime state.
+  const layout = await configureAssistantDataEnvironment();
+
   // Initialize logger first
   logger.init();
   logger.info('=== ClawX Application Starting ===');
   logger.debug(
     `Runtime: platform=${process.platform}/${process.arch}, electron=${process.versions.electron}, node=${process.versions.node}, packaged=${app.isPackaged}`
   );
+  logger.info(`Assistant_Data root: ${layout.root}`);
+  logger.info(`OpenClaw state dir: ${layout.openclawStateDir}`);
+  logger.info(`ClawX userData dir: ${layout.clawxUserDataDir}`);
 
   // Warm up network optimization (non-blocking)
   void warmupNetworkOptimization();
@@ -203,10 +214,24 @@ async function initialize(): Promise<void> {
   });
 
   // Pre-deploy built-in skills (feishu-doc, feishu-drive, feishu-perm, feishu-wiki)
-  // to ~/.openclaw/skills/ so they are immediately available without manual install.
+  // to OPENCLAW_STATE_DIR/skills so they are immediately available without manual install.
   void ensureBuiltinSkillsInstalled().catch((error) => {
     logger.warn('Failed to install built-in skills:', error);
   });
+
+  // ClawHarbor is the source of truth for selected OpenClaw fields.
+  // Apply managed control-plane config before gateway startup.
+  try {
+    const gatewayToken = await getSetting('gatewayToken');
+    const managed = await applyManagedOpenClawConfig(gatewayToken);
+    if (managed.changed || managed.driftDetected) {
+      logger.info(
+        `Applied managed OpenClaw config (drift=${managed.driftDetected}, changed=${managed.changed}, fields=${managed.changedFields.join(', ') || 'none'})`
+      );
+    }
+  } catch (error) {
+    logger.warn('Failed to apply managed OpenClaw config at startup:', error);
+  }
 
   // Start Gateway automatically (this seeds missing bootstrap files with full templates)
   const gatewayAutoStart = await getSetting('gatewayAutoStart');

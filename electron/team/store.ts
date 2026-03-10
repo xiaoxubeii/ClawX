@@ -15,7 +15,7 @@ function resolveWithin(baseDir: string, ...paths: string[]): string {
   const target = resolve(baseDir, ...paths);
   const normalizedBase = resolve(baseDir);
   const allowPrefix = normalizedBase.endsWith(sep) ? normalizedBase : `${normalizedBase}${sep}`;
-  // Guard against directory traversal to keep all team assets under ~/.clawx/virtual-teams.
+  // Guard against directory traversal to keep all team assets under managed clawx config.
   if (target !== normalizedBase && !target.startsWith(allowPrefix)) {
     throw new Error(`Unsafe path resolution blocked: ${target}`);
   }

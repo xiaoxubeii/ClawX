@@ -1,6 +1,6 @@
 /**
  * Skill Config Utilities
- * Direct read/write access to skill configuration in ~/.openclaw/openclaw.json
+ * Direct read/write access to skill configuration in OpenClaw state openclaw.json
  * This bypasses the Gateway RPC for faster and more reliable config updates.
  *
  * All file I/O uses async fs/promises to avoid blocking the main thread.
@@ -9,11 +9,10 @@ import { readFile, writeFile, access, cp, mkdir } from 'fs/promises';
 import { existsSync } from 'fs';
 import { constants } from 'fs';
 import { join } from 'path';
-import { homedir } from 'os';
-import { getOpenClawDir } from './paths';
+import { getOpenClawConfigDir, getOpenClawDir, getOpenClawSkillsDir } from './paths';
 import { logger } from './logger';
 
-const OPENCLAW_CONFIG_PATH = join(homedir(), '.openclaw', 'openclaw.json');
+const OPENCLAW_CONFIG_PATH = join(getOpenClawConfigDir(), 'openclaw.json');
 
 interface SkillEntry {
     enabled?: boolean;
@@ -138,7 +137,7 @@ export async function getAllSkillConfigs(): Promise<Record<string, SkillEntry>> 
 
 /**
  * Built-in skills bundled with ClawX that should be pre-deployed to
- * ~/.openclaw/skills/ on first launch.  These come from the openclaw package's
+ * OpenClaw state skills/ on first launch. These come from the openclaw package's
  * extensions directory and are available in both dev and packaged builds.
  */
 const BUILTIN_SKILLS = [
@@ -149,13 +148,13 @@ const BUILTIN_SKILLS = [
 ] as const;
 
 /**
- * Ensure built-in skills are deployed to ~/.openclaw/skills/<slug>/.
+ * Ensure built-in skills are deployed to OpenClaw state skills/<slug>/.
  * Skips any skill that already has a SKILL.md present (idempotent).
  * Runs at app startup; all errors are logged and swallowed so they never
  * block the normal startup flow.
  */
 export async function ensureBuiltinSkillsInstalled(): Promise<void> {
-    const skillsRoot = join(homedir(), '.openclaw', 'skills');
+    const skillsRoot = getOpenClawSkillsDir();
 
     for (const { slug, sourceExtension } of BUILTIN_SKILLS) {
         const targetDir = join(skillsRoot, slug);

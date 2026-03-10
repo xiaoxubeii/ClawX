@@ -31,13 +31,13 @@ export function getPort(key: keyof typeof PORTS): number {
  */
 export const APP_PATHS = {
   /** OpenClaw configuration directory */
-  OPENCLAW_CONFIG: '~/.openclaw',
+  OPENCLAW_CONFIG: '~/Assistant_Data/00_control/openclaw_state',
   
   /** ClawX configuration directory */
-  CLAWX_CONFIG: '~/.clawx',
+  CLAWX_CONFIG: '~/Assistant_Data/00_control/clawx_config',
   
   /** Log files directory */
-  LOGS: '~/.clawx/logs',
+  LOGS: '~/Assistant_Data/00_control/clawx_user_data/logs',
 } as const;
 
 /**
