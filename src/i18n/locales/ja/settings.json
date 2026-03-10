@@ -1,6 +1,6 @@
 {
   "title": "設定",
-  "subtitle": "ClawX の体験をカスタマイズ",
+  "subtitle": "ClawHarbor の体験をカスタマイズ",
   "appearance": {
     "title": "外観",
     "description": "外観とスタイルをカスタマイズ",
@@ -22,7 +22,7 @@
     "notRequired": "不要",
     "empty": {
       "title": "プロバイダーが構成されていません",
-      "desc": "ClawX の使用を開始するには AI プロバイダーを追加してください",
+      "desc": "ClawHarbor の使用を開始するには AI プロバイダーを追加してください",
       "cta": "最初のプロバイダーを追加"
     },
     "dialog": {
@@ -101,7 +101,7 @@
     "appLogs": "アプリケーションログ",
     "openFolder": "フォルダーを開く",
     "autoStart": "ゲートウェイ自動起動",
-    "autoStartDesc": "ClawX 起動時にゲートウェイを自動起動",
+    "autoStartDesc": "ClawHarbor 起動時にゲートウェイを自動起動",
     "proxyTitle": "プロキシ",
     "proxyDesc": "Electron と Gateway の通信をローカルプロキシ経由にします。",
     "proxyServer": "プロキシサーバー",
@@ -120,7 +120,7 @@
   },
   "updates": {
     "title": "アップデート",
-    "description": "ClawX を最新に保つ",
+    "description": "ClawHarbor を最新に保つ",
     "autoCheck": "自動更新チェック",
     "autoCheckDesc": "起動時に更新を確認",
     "autoDownload": "自動アップデート",
@@ -179,11 +179,198 @@
   },
   "about": {
     "title": "バージョン情報",
-    "appName": "ClawX",
+    "appName": "ClawHarbor",
     "tagline": "グラフィカル AI アシスタント",
     "basedOn": "OpenClaw ベース",
     "version": "バージョン {{version}}",
     "docs": "公式サイト",
     "github": "GitHub"
+  },
+  "openclawManager": {
+    "title": "OpenClaw 管理",
+    "description": "openclaw-manager の主要運用機能を移行: 稼働状態、ディレクトリ、ゲートウェイ制御、doctor 診断。",
+    "packageStatus": "パッケージ状態",
+    "version": "バージョン: {{version}}",
+    "versionUnknown": "バージョン不明",
+    "packageReady": "利用可能",
+    "packageBroken": "異常",
+    "packageMissing": "未インストール",
+    "packageDir": "OpenClaw パッケージディレクトリ",
+    "configDir": "OpenClaw 設定ディレクトリ",
+    "skillsDir": "OpenClaw スキルディレクトリ",
+    "openFolder": "フォルダーを開く",
+    "pathUnavailable": "パスが利用できません",
+    "pathCopied": "パスをコピーしました",
+    "copyPathFailed": "パスのコピーに失敗しました",
+    "openPathFailed": "フォルダーを開けませんでした",
+    "loadFailed": "OpenClaw メタデータの読み込みに失敗しました",
+    "gatewayControl": "ゲートウェイ制御",
+    "gatewayControlDesc": "このワークステーションから OpenClaw Gateway を開始・停止・再起動します。",
+    "startGateway": "開始",
+    "stopGateway": "停止",
+    "restartGateway": "再起動",
+    "doctorTitle": "Doctor 診断",
+    "doctorDescription": "openclaw doctor を実行し、必要に応じて自動修復します。",
+    "doctorCheck": "Doctor チェック",
+    "doctorFix": "Doctor 修復 (--fix)",
+    "doctorChecking": "チェック中...",
+    "doctorFixing": "修復中...",
+    "doctorSuccess": "診断成功",
+    "doctorFailed": "診断失敗",
+    "doctorMeta": "コード={{code}} · {{durationMs}}ms",
+    "doctorTimeout": "コマンドがタイムアウトしました",
+    "doctorCheckSuccess": "Doctor チェック成功",
+    "doctorCheckFailed": "Doctor チェック失敗",
+    "doctorFixSuccess": "Doctor 修復完了",
+    "doctorFixFailed": "Doctor 修復失敗",
+    "doctorInvokeFailed": "doctor の実行に失敗しました",
+    "voiceCallTitle": "Voice Call プラグイン",
+    "voiceCallDescription": "OpenClaw Voice Call プラグインを設定します。ClawHarbor は制御と転送のみを担当します。",
+    "voiceCallMockHint": "本番の電話プロバイダー認証情報を設定する前に、まず \"mock\" でスモークテストを実行してください。",
+    "voiceCallEnabled": "Voice Call を有効化",
+    "voiceCallProvider": "プロバイダー",
+    "voiceCallMode": "デフォルトモード",
+    "voiceCallFrom": "発信番号",
+    "voiceCallTo": "着信番号",
+    "voiceCallSave": "音声設定を保存",
+    "voiceCallSaving": "保存中...",
+    "voiceCallMockTest": "Mock スモークテスト実行",
+    "voiceCallTesting": "テスト中...",
+    "voiceCallResult": "直近テスト結果",
+    "voiceCallLoadFailed": "voice-call 設定の読み込みに失敗しました",
+    "voiceCallSaveSuccess": "voice-call 設定を保存しました",
+    "voiceCallSaveFailed": "voice-call 設定の保存に失敗しました",
+    "voiceCallMockSuccess": "Mock スモークテストが完了しました",
+    "voiceCallMockFailed": "Mock スモークテストが失敗しました",
+    "voiceProviderMock": "Mock",
+    "voiceProviderTwilio": "Twilio",
+    "voiceProviderTelnyx": "Telnyx",
+    "voiceProviderPlivo": "Plivo"
+  },
+  "localModel": {
+    "title": "ローカルモデル",
+    "description": "Ollama と CPU 向けプリセットをワンクリックで有効化します。",
+    "labels": {
+      "model": "モデル",
+      "ram": "メモリ: 最低 {{min}} GB / 推奨 {{recommend}} GB"
+    },
+    "status": {
+      "runtimeReady": "Ollama インストール済み",
+      "runtimeMissing": "Ollama 未インストール",
+      "serviceReady": "サービス稼働中",
+      "serviceMissing": "サービス停止中",
+      "runtimeVersion": "バージョン: {{version}}",
+      "runtimeVersionUnknown": "バージョン不明",
+      "modelReady": "モデル準備完了",
+      "modelMissing": "モデル未取得",
+      "defaultPreset": "デフォルトプリセット",
+      "defaultModel": "デフォルト: {{model}}"
+    },
+    "actions": {
+      "installRuntime": "Ollama をインストール",
+      "installing": "インストール中...",
+      "enable": "有効化",
+      "enabling": "有効化中...",
+      "enabled": "有効"
+    },
+    "logs": {
+      "title": "操作ログ"
+    },
+    "presets": {
+      "speed": {
+        "title": "高速",
+        "description": "低スペック CPU 環境で最速レスポンス。"
+      },
+      "balanced": {
+        "title": "バランス",
+        "description": "日常利用向けの推奨プリセット。"
+      },
+      "quality": {
+        "title": "高品質",
+        "description": "品質優先。CPU/メモリ使用量は増えます。"
+      }
+    },
+    "toast": {
+      "statusFailed": "ローカルモデル状態の取得に失敗しました",
+      "installSuccess": "Ollama のインストールに成功しました",
+      "installFailed": "Ollama のインストールに失敗しました",
+      "enableSuccess": "ローカルモデルを有効化しました: {{model}}",
+      "enableFailed": "ローカルモデルプリセットの有効化に失敗しました"
+    }
+  },
+  "ops": {
+    "title": "インテリジェント運用",
+    "description": "ClawHarbor/OpenClaw 向けの内蔵ヘルスチェックと安全な自己復旧。",
+    "status": {
+      "healthy": "正常",
+      "degraded": "劣化",
+      "critical": "重大"
+    },
+    "severity": {
+      "info": "情報",
+      "warn": "警告",
+      "error": "エラー"
+    },
+    "actionStatus": {
+      "pending": "待機中",
+      "running": "実行中",
+      "success": "成功",
+      "failed": "失敗",
+      "rolledback": "ロールバック済み",
+      "blocked": "ブロック済み"
+    },
+    "subsystems": {
+      "gateway": "ゲートウェイ",
+      "openclaw": "OpenClaw",
+      "localModel": "ローカルモデル",
+      "teams": "仮想チーム",
+      "scheduler": "スケジューラ",
+      "copilot": "運用コパイロット"
+    },
+    "actions": {
+      "gatewayStart": "ゲートウェイを開始",
+      "gatewayRestart": "ゲートウェイを再起動",
+      "doctorFix": "doctor --fix を実行",
+      "localModelServiceStart": "ローカルモデルサービスを開始",
+      "teamsRestartErrored": "エラーチームを再起動"
+    },
+    "controls": {
+      "autoRemediation": "自動復旧",
+      "autoRemediationDesc": "障害検知時に安全な復旧アクションを自動実行します。",
+      "runCheck": "今すぐチェック",
+      "checking": "チェック中...",
+      "loading": "読み込み中..."
+    },
+    "labels": {
+      "healthScore": "ヘルススコア: {{score}}",
+      "activeIncidents": "アクティブ障害: {{count}}",
+      "autoRemediationActive": "自動復旧が有効",
+      "autoRemediationPaused": "自動復旧が一時停止",
+      "doctorOk": "Doctor: 正常",
+      "doctorFailed": "Doctor: 失敗",
+      "lastCheckAt": "最終チェック: {{time}}",
+      "lastDoctorAt": "最終 Doctor: {{time}}",
+      "updatedAt": "更新時刻: {{time}}",
+      "copilot": "コパイロット:"
+    },
+    "lists": {
+      "recentEvents": "最近のイベント",
+      "recentActions": "最近のアクション"
+    },
+    "empty": {
+      "events": "障害イベントはありません。",
+      "actions": "復旧アクション履歴はありません。"
+    },
+    "common": {
+      "notAvailable": "N/A"
+    },
+    "toast": {
+      "statusFailed": "運用ステータスの読み込みに失敗しました",
+      "checkSuccess": "ヘルスチェックが完了しました",
+      "checkFailed": "ヘルスチェックの実行に失敗しました",
+      "pauseSuccess": "自動復旧を一時停止しました",
+      "resumeSuccess": "自動復旧を再開しました",
+      "toggleFailed": "自動復旧設定の更新に失敗しました"
+    }
   }
 }

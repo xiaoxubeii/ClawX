@@ -1,0 +1,152 @@
+{
+  "title": "チーム",
+  "subtitle": "ローカルチーム管理、内蔵テンプレート利用、遠隔マーケット種別の取り込みを行います。",
+  "tabs": {
+    "builtin": "内蔵",
+    "market": "マーケット"
+  },
+  "list": {
+    "createTeam": "チーム作成",
+    "templateBadge": "テンプレート: {{id}}"
+  },
+  "market": {
+    "description": "ClawHub から遠隔チームシードを取得し、ローカル仮想チームを即時作成します。",
+    "empty": "内蔵テンプレートがありません",
+    "useTemplate": "このテンプレートを使う",
+    "rolesCount": "{{count}} ロール",
+    "page": "{{current}} / {{total}} ページ",
+    "prev": "前へ",
+    "next": "次へ",
+    "searchPlaceholder": "遠隔チームシードを検索",
+    "searchButton": "検索",
+    "searching": "マーケットを検索中...",
+    "noResults": "遠隔結果がありません",
+    "emptyPrompt": "キーワードで遠隔チームシードを検索してください。",
+    "searchError": "遠隔検索に失敗しました",
+    "useSeed": "シードから作成",
+    "source": "ソース"
+  },
+  "create": {
+    "title": "チーム作成",
+    "description": "テンプレート作成またはカスタム初期構成で開始できます。",
+    "fromTemplate": "テンプレート作成",
+    "custom": "カスタム作成",
+    "template": "テンプレート",
+    "nameOverride": "チーム名（任意上書き）",
+    "createFromTemplate": "テンプレートから作成",
+    "templateRequired": "テンプレートを選択してください",
+    "creating": "作成中...",
+    "agentPresetTitle": "OpenClaw Agent プリセット",
+    "agentPresetDescription": "このステップで作成するロールに共通の Agent 設定を適用します。",
+    "agentPromptPlaceholder": "任意のシステムプロンプト上書き。空の場合はロール別に自動生成します。"
+  },
+  "management": {
+    "title": "チームインスタンス",
+    "description": "このデバイス上に作成済みのチームを管理します。",
+    "loading": "チームを読み込み中...",
+    "empty": "チームがありません。先に作成してください。",
+    "open": "チームを開く",
+    "quickStats": "ロール {{roles}} · 実行中 {{running}} · キュー {{queued}}"
+  },
+  "template": {
+    "title": "内蔵テンプレート",
+    "description": "再利用可能テンプレートで業務チームを素早く起動します。",
+    "create": "テンプレートから作成",
+    "nameOverridePlaceholder": "任意: チーム名を上書き"
+  },
+  "custom": {
+    "title": "カスタムチーム",
+    "description": "空の構成からすばやく作成します。",
+    "name": "チーム名",
+    "domain": "ドメイン",
+    "descriptionLabel": "説明",
+    "namePlaceholder": "例: 法務インテリジェンスチーム",
+    "domainPlaceholder": "legal / finance / hr",
+    "descriptionPlaceholder": "目標、範囲、責務境界を記述してください。",
+    "create": "チーム作成"
+  },
+  "detail": {
+    "back": "チーム一覧へ戻る",
+    "missingTitle": "チームが見つかりません",
+    "missing": "チームが見つからないか、すでに削除されています。",
+    "status": "チーム状態",
+    "gateway": "Feishu ゲートウェイ",
+    "gatewayHint": "設定場所: Channels / Setup",
+    "gatewayConnected": "接続済み",
+    "gatewayDisconnected": "未接続",
+    "throughput": "タスクスループット",
+    "throughputValue": "実行 {{running}} / キュー {{queued}}",
+    "descriptionEmpty": "チーム説明が未設定です",
+    "lastUpdated": "最終更新 {{time}}",
+    "start": "開始",
+    "hibernate": "休止",
+    "dissolve": "解散",
+    "overviewTitle": "実行状況サマリー",
+    "overviewDescription": "チーム状態、Feishu 接続、処理スループットを確認します。"
+  },
+  "roles": {
+    "title": "ロール設定（SOUL ソース）",
+    "description": "保存すると各ロールの SOUL.md を再生成します。",
+    "enable": "有効",
+    "persona": "ペルソナ",
+    "keywords": "キーワード（カンマ区切り）",
+    "responsibilities": "責務（カンマ区切り）",
+    "boundaries": "境界（カンマ区切り）",
+    "save": "ロール設定を保存",
+    "agentTitle": "OpenClaw Agent",
+    "agentDescription": "このロールの実行時モデルと推論制御フィールドです。",
+    "agentProvider": "Provider",
+    "agentModel": "Model",
+    "agentSystemPrompt": "System Prompt",
+    "agentTemperature": "Temperature",
+    "agentMaxTokens": "Max Tokens"
+  },
+  "dispatch": {
+    "title": "タスク配信とルーティング",
+    "description": "明示指定と意図ベースの自動ルーティングに対応します。",
+    "taskInput": "タスク内容",
+    "taskPlaceholder": "例: @Data Analyst 過去30日の登録ファネルを分析して",
+    "assignedRole": "担当ロール",
+    "auto": "自動ルーティング",
+    "submit": "タスク配信",
+    "recentTasks": "最近のタスク",
+    "noTasks": "タスク履歴はありません",
+    "logs": "判断・実行ログ",
+    "noLogs": "ログはありません"
+  },
+  "dialog": {
+    "dissolveTitle": "チーム解散の確認",
+    "dissolveMessage": "{{name}} のローカル設定と SOUL 資産を削除します。この操作は取り消せません。",
+    "dissolveConfirm": "解散を確定",
+    "cancel": "キャンセル"
+  },
+  "actions": {
+    "clearError": "クリア"
+  },
+  "toast": {
+    "teamCreated": "チームを作成しました: {{name}}",
+    "customCreated": "カスタムチームを作成しました",
+    "marketSeedCreated": "マーケットシードからチームを作成しました: {{name}}",
+    "nameRequired": "チーム名を入力してください",
+    "rolesSaved": "ロール設定を保存しました",
+    "teamStarted": "チームを開始しました",
+    "teamHibernated": "チームを休止しました",
+    "taskInputRequired": "タスク内容を入力してください",
+    "taskDispatched": "タスクを配信しました",
+    "teamDissolved": "チームを解散しました"
+  },
+  "status": {
+    "stopped": "停止",
+    "starting": "起動中",
+    "running": "実行中",
+    "hibernating": "休止中",
+    "error": "エラー",
+    "idle": "待機",
+    "busy": "処理中",
+    "queued": "キュー中",
+    "completed": "完了",
+    "failed": "失敗",
+    "info": "情報",
+    "warn": "警告"
+  }
+}

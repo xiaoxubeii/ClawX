@@ -26,12 +26,20 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useGatewayStore } from '@/stores/gateway';
 import { useSettingsStore } from '@/stores/settings';
 import { useTranslation } from 'react-i18next';
 import { SUPPORTED_LANGUAGES } from '@/i18n';
 import { toast } from 'sonner';
+import type {
+  LocalModelEnableResult,
+  LocalModelOperationResult,
+  LocalModelPreset,
+  LocalModelPresetId,
+  LocalModelStatus,
+} from '@/types/local-model';
 import {
   CHANNEL_META,
   getPrimaryChannels,
@@ -58,7 +66,7 @@ const STEP = {
 const steps: SetupStep[] = [
   {
     id: 'welcome',
-    title: 'Welcome to ClawX',
+    title: 'Welcome to ClawHarbor',
     description: 'Your AI assistant is ready to be configured',
   },
   {
@@ -84,7 +92,7 @@ const steps: SetupStep[] = [
   {
     id: 'complete',
     title: 'All Set!',
-    description: 'ClawX is ready to use',
+    description: 'ClawHarbor is ready to use',
   },
 ];
 
@@ -116,6 +124,12 @@ import clawxIcon from '@/assets/logo.svg';
 
 // Use the shared provider registry for setup providers
 const providers = SETUP_PROVIDERS;
+
+const LOCAL_MODEL_PRESET_FALLBACK: LocalModelPreset[] = [
+  { id: 'speed', model: 'qwen2.5:0.5b', minRamGb: 4, recommendedRamGb: 8 },
+  { id: 'balanced', model: 'qwen2.5:3b', minRamGb: 8, recommendedRamGb: 16 },
+  { id: 'quality', model: 'qwen2.5:7b', minRamGb: 12, recommendedRamGb: 24 },
+];
 
 // NOTE: Channel types moved to Settings > Channels page
 // NOTE: Skill bundles moved to Settings > Skills page - auto-install essential skills during setup
@@ -326,7 +340,7 @@ function WelcomeContent() {
   return (
     <div className="text-center space-y-4">
       <div className="mb-4 flex justify-center">
-        <img src={clawxIcon} alt="ClawX" className="h-16 w-16" />
+        <img src={clawxIcon} alt="ClawHarbor" className="h-16 w-16" />
       </div>
       <h2 className="text-xl font-semibold">{t('welcome.title')}</h2>
       <p className="text-muted-foreground">
@@ -736,6 +750,68 @@ function ProviderContent({
   } | null>(null);
   const [oauthError, setOauthError] = useState<string | null>(null);
 
+  const [localModelStatus, setLocalModelStatus] = useState<LocalModelStatus | null>(null);
+  const [loadingLocalModelStatus, setLoadingLocalModelStatus] = useState(false);
+  const [localModelAction, setLocalModelAction] = useState<'idle' | 'enabling:speed' | 'enabling:balanced' | 'enabling:quality'>('idle');
+
+  const toEnableLocalModelAction = (
+    presetId: LocalModelPresetId
+  ): 'enabling:speed' | 'enabling:balanced' | 'enabling:quality' => {
+    switch (presetId) {
+      case 'speed':
+        return 'enabling:speed';
+      case 'balanced':
+        return 'enabling:balanced';
+      case 'quality':
+      default:
+        return 'enabling:quality';
+    }
+  };
+
+  const refreshLocalModelStatus = async () => {
+    setLoadingLocalModelStatus(true);
+    try {
+      const result = await window.electron.ipcRenderer.invoke('localModel:status') as LocalModelOperationResult<LocalModelStatus>;
+      if (result.success && result.data) {
+        setLocalModelStatus(result.data);
+      }
+    } catch {
+      // best effort in setup
+    } finally {
+      setLoadingLocalModelStatus(false);
+    }
+  };
+
+  const handleEnableLocalModel = async (presetId: LocalModelPresetId) => {
+    setLocalModelAction(toEnableLocalModelAction(presetId));
+    try {
+      const result = await window.electron.ipcRenderer.invoke(
+        'localModel:enablePreset',
+        { presetId }
+      ) as LocalModelOperationResult<LocalModelEnableResult>;
+
+      if (!result.success || !result.data) {
+        throw new Error(result.error || t('provider.localModel.toast.enableFailed'));
+      }
+
+      setLocalModelStatus(result.data.status);
+      onSelectProvider('ollama');
+      setSelectedProviderConfigId(result.data.providerId);
+      setBaseUrl('http://127.0.0.1:11434/v1');
+      setModelId(result.data.model);
+      onApiKeyChange('ollama-local');
+      setKeyValid(true);
+      onConfiguredChange(true);
+
+      toast.success(t('provider.localModel.toast.enableSuccess', { model: result.data.model }));
+    } catch (error) {
+      toast.error(`${t('provider.localModel.toast.enableFailed')}: ${String(error)}`);
+    } finally {
+      setLocalModelAction('idle');
+      void refreshLocalModelStatus();
+    }
+  };
+
   // Manage OAuth events
   useEffect(() => {
     const handleCode = (data: unknown) => {
@@ -779,6 +855,10 @@ function ProviderContent({
       }
     };
   }, [onConfiguredChange, t, selectedProvider]);
+
+  useEffect(() => {
+    void refreshLocalModelStatus();
+  }, []);
 
   const handleStartOAuth = async () => {
     if (!selectedProvider) return;
@@ -1045,6 +1125,85 @@ function ProviderContent({
   return (
     <div className="space-y-6">
       {/* Provider selector — dropdown */}
+      <div className="rounded-lg border border-border/70 bg-muted/30 p-4 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="font-medium text-foreground">{t('provider.localModel.title')}</p>
+            <p className="text-sm text-muted-foreground mt-1">{t('provider.localModel.description')}</p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => { void refreshLocalModelStatus(); }}
+            disabled={loadingLocalModelStatus || localModelAction !== 'idle'}
+          >
+            <RefreshCw className={`h-4 w-4 mr-2${loadingLocalModelStatus ? ' animate-spin' : ''}`} />
+            {t('provider.localModel.refresh')}
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={localModelStatus?.runtimeInstalled ? 'success' : 'secondary'}>
+            {localModelStatus?.runtimeInstalled
+              ? t('provider.localModel.runtimeReady')
+              : t('provider.localModel.runtimeMissing')}
+          </Badge>
+          <Badge variant={localModelStatus?.serviceRunning ? 'success' : 'secondary'}>
+            {localModelStatus?.serviceRunning
+              ? t('provider.localModel.serviceReady')
+              : t('provider.localModel.serviceMissing')}
+          </Badge>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-3">
+          {(localModelStatus?.presets ?? LOCAL_MODEL_PRESET_FALLBACK).map((preset) => {
+            const action = toEnableLocalModelAction(preset.id);
+            const busy = localModelAction === action;
+            const isDefaultPreset =
+              localModelStatus?.defaultProviderType === 'ollama'
+              && localModelStatus?.defaultPresetId === preset.id;
+            const isInstalled = !!localModelStatus?.installedModels.includes(preset.model);
+
+            return (
+              <div key={preset.id} className="rounded-md border border-border/70 bg-background/70 p-3 space-y-2">
+                <p className="text-sm font-medium">{t(`provider.localModel.presets.${preset.id}.title`)}</p>
+                <p className="text-xs text-muted-foreground">{t(`provider.localModel.presets.${preset.id}.description`)}</p>
+                <p className="text-xs font-mono break-all">{preset.model}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t('provider.localModel.ram', {
+                    min: preset.minRamGb,
+                    recommend: preset.recommendedRamGb,
+                  })}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={isInstalled ? 'success' : 'secondary'}>
+                    {isInstalled
+                      ? t('provider.localModel.modelReady')
+                      : t('provider.localModel.modelMissing')}
+                  </Badge>
+                  {isDefaultPreset && (
+                    <Badge variant="success">{t('provider.localModel.defaultTag')}</Badge>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => { void handleEnableLocalModel(preset.id); }}
+                  disabled={localModelAction !== 'idle'}
+                >
+                  <RefreshCw className={`h-4 w-4 mr-2${busy ? ' animate-spin' : ''}`} />
+                  {busy
+                    ? t('provider.localModel.enabling')
+                    : (isDefaultPreset ? t('provider.localModel.enabled') : t('provider.localModel.enable'))}
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="space-y-2">
         <Label>{t('provider.label')}</Label>
         <div className="relative" ref={providerMenuRef}>

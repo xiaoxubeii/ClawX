@@ -387,6 +387,7 @@ export async function setOpenClawDefaultModel(
   };
   agents.defaults = defaults;
   config.agents = agents;
+  syncMainAgentModel(config, model);
 
   // Configure models.providers for providers that need explicit registration.
   const providerCfg = getProviderConfig(provider);
@@ -459,6 +460,27 @@ interface RuntimeProviderConfigOverride {
   apiKeyEnv?: string;
   headers?: Record<string, string>;
   authHeader?: boolean;
+}
+
+/**
+ * Keep the explicitly pinned "main" agent model aligned with the selected
+ * default provider model.
+ */
+function syncMainAgentModel(config: Record<string, unknown>, model: string): void {
+  const agents = config.agents;
+  if (!agents || typeof agents !== 'object') return;
+
+  const list = (agents as Record<string, unknown>).list;
+  if (!Array.isArray(list)) return;
+
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const agent = item as Record<string, unknown>;
+    if (agent.id === 'main') {
+      agent.model = model;
+      break;
+    }
+  }
 }
 
 /**
@@ -538,6 +560,7 @@ export async function setOpenClawDefaultModelWithOverride(
   };
   agents.defaults = defaults;
   config.agents = agents;
+  syncMainAgentModel(config, model);
 
   if (override.baseUrl && override.api) {
     const models = (config.models || {}) as Record<string, unknown>;

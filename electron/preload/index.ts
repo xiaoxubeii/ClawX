@@ -81,6 +81,18 @@ const electronAPI = {
         'provider:validateKey',
         'provider:requestOAuth',
         'provider:cancelOAuth',
+        // Local model
+        'localModel:status',
+        'localModel:installRuntime',
+        'localModel:pullPreset',
+        'localModel:enablePreset',
+        // Intelligent Ops
+        'ops:status',
+        'ops:events:list',
+        'ops:actions:list',
+        'ops:runCheckNow',
+        'ops:pauseAutoRemediation',
+        'ops:resumeAutoRemediation',
         // Cron
         'cron:list',
         'cron:create',
@@ -129,11 +141,37 @@ const electronAPI = {
         'chat:sendWithMedia',
         // Session management
         'session:delete',
+        // Voice Call plugin
+        'voicecall:getConfig',
+        'voicecall:saveConfig',
+        'voicecall:initiate',
+        'voicecall:continue',
+        'voicecall:speak',
+        'voicecall:end',
+        'voicecall:status',
+        'voicecall:mockSmokeTest',
         // OpenClaw extras
         'openclaw:getDir',
         'openclaw:getConfigDir',
         'openclaw:getSkillsDir',
         'openclaw:getCliCommand',
+        'openclaw:doctor',
+        // Virtual teams
+        'team:listTemplates',
+        'team:list',
+        'team:get',
+        'team:createFromTemplate',
+        'team:create',
+        'team:update',
+        'team:updateFeishu',
+        'team:start',
+        'team:hibernate',
+        'team:dissolve',
+        'team:dispatchTask',
+        'team:getTasks',
+        'team:getLogs',
+        'team:getRuntime',
+        'team:getRuntimeOverview',
       ];
 
       if (validChannels.includes(channel)) {
@@ -172,6 +210,15 @@ const electronAPI = {
         'oauth:success',
         'oauth:error',
         'openclaw:cli-installed',
+        'team:changed',
+        'team:removed',
+        'team:runtime',
+        'team:task',
+        'team:log',
+        'localModel:pullProgress',
+        'ops:updated',
+        'ops:event',
+        'ops:action',
       ];
 
       if (validChannels.includes(channel)) {
@@ -214,6 +261,15 @@ const electronAPI = {
         'oauth:code',
         'oauth:success',
         'oauth:error',
+        'team:changed',
+        'team:removed',
+        'team:runtime',
+        'team:task',
+        'team:log',
+        'localModel:pullProgress',
+        'ops:updated',
+        'ops:event',
+        'ops:action',
       ];
 
       if (validChannels.includes(channel)) {

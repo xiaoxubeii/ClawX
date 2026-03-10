@@ -1,6 +1,6 @@
 {
   "title": "Settings",
-  "subtitle": "Configure your ClawX experience",
+  "subtitle": "Configure your ClawHarbor experience",
   "appearance": {
     "title": "Appearance",
     "description": "Customize the look and feel",
@@ -22,7 +22,7 @@
     "notRequired": "Not required",
     "empty": {
       "title": "No providers configured",
-      "desc": "Add an AI provider to start using ClawX",
+      "desc": "Add an AI provider to start using ClawHarbor",
       "cta": "Add Your First Provider"
     },
     "dialog": {
@@ -102,7 +102,7 @@
     "appLogs": "Application Logs",
     "openFolder": "Open Folder",
     "autoStart": "Auto-start Gateway",
-    "autoStartDesc": "Start Gateway when ClawX launches",
+    "autoStartDesc": "Start Gateway when ClawHarbor launches",
     "proxyTitle": "Proxy",
     "proxyDesc": "Route Electron and Gateway traffic through your local proxy client.",
     "proxyServer": "Proxy Server",
@@ -121,7 +121,7 @@
   },
   "updates": {
     "title": "Updates",
-    "description": "Keep ClawX up to date",
+    "description": "Keep ClawHarbor up to date",
     "autoCheck": "Auto-check for updates",
     "autoCheckDesc": "Check for updates on startup",
     "autoDownload": "Auto-update",
@@ -180,11 +180,198 @@
   },
   "about": {
     "title": "About",
-    "appName": "ClawX",
+    "appName": "ClawHarbor",
     "tagline": "Graphical AI Assistant",
     "basedOn": "Based on OpenClaw",
     "version": "Version {{version}}",
     "docs": "Website",
     "github": "GitHub"
+  },
+  "openclawManager": {
+    "title": "OpenClaw Manager",
+    "description": "Operational controls migrated from openclaw-manager: runtime status, directories, gateway controls, and doctor diagnostics.",
+    "packageStatus": "Package Status",
+    "version": "Version: {{version}}",
+    "versionUnknown": "Version unavailable",
+    "packageReady": "Ready",
+    "packageBroken": "Broken",
+    "packageMissing": "Not installed",
+    "packageDir": "OpenClaw Package Directory",
+    "configDir": "OpenClaw Config Directory",
+    "skillsDir": "OpenClaw Skills Directory",
+    "openFolder": "Open Folder",
+    "pathUnavailable": "Path unavailable",
+    "pathCopied": "Path copied",
+    "copyPathFailed": "Failed to copy path",
+    "openPathFailed": "Failed to open folder",
+    "loadFailed": "Failed to load OpenClaw metadata",
+    "gatewayControl": "Gateway Control",
+    "gatewayControlDesc": "Start/stop/restart OpenClaw Gateway from the local workstation.",
+    "startGateway": "Start",
+    "stopGateway": "Stop",
+    "restartGateway": "Restart",
+    "doctorTitle": "Doctor Diagnostics",
+    "doctorDescription": "Run openclaw doctor checks and optional auto-fix.",
+    "doctorCheck": "Doctor Check",
+    "doctorFix": "Doctor Fix (--fix)",
+    "doctorChecking": "Checking...",
+    "doctorFixing": "Fixing...",
+    "doctorSuccess": "Doctor passed",
+    "doctorFailed": "Doctor failed",
+    "doctorMeta": "code={{code}} · {{durationMs}}ms",
+    "doctorTimeout": "Command timed out",
+    "doctorCheckSuccess": "Doctor check passed",
+    "doctorCheckFailed": "Doctor check failed",
+    "doctorFixSuccess": "Doctor fix finished",
+    "doctorFixFailed": "Doctor fix failed",
+    "doctorInvokeFailed": "Failed to run doctor",
+    "voiceCallTitle": "Voice Call Plugin",
+    "voiceCallDescription": "Configure OpenClaw Voice Call plugin. ClawHarbor only forwards control requests.",
+    "voiceCallMockHint": "Use provider \"mock\" for local smoke tests before binding real telephony credentials.",
+    "voiceCallEnabled": "Enable Voice Call",
+    "voiceCallProvider": "Provider",
+    "voiceCallMode": "Default Mode",
+    "voiceCallFrom": "From Number",
+    "voiceCallTo": "To Number",
+    "voiceCallSave": "Save Voice Config",
+    "voiceCallSaving": "Saving...",
+    "voiceCallMockTest": "Run Mock Smoke Test",
+    "voiceCallTesting": "Testing...",
+    "voiceCallResult": "Last test result",
+    "voiceCallLoadFailed": "Failed to load voice-call config",
+    "voiceCallSaveSuccess": "Voice-call config saved",
+    "voiceCallSaveFailed": "Failed to save voice-call config",
+    "voiceCallMockSuccess": "Mock smoke test finished",
+    "voiceCallMockFailed": "Mock smoke test failed",
+    "voiceProviderMock": "Mock",
+    "voiceProviderTwilio": "Twilio",
+    "voiceProviderTelnyx": "Telnyx",
+    "voiceProviderPlivo": "Plivo"
+  },
+  "localModel": {
+    "title": "Local Models",
+    "description": "One-click enable Ollama and CPU-friendly presets for local deployment.",
+    "labels": {
+      "model": "Model",
+      "ram": "RAM: min {{min}} GB, recommended {{recommend}} GB"
+    },
+    "status": {
+      "runtimeReady": "Ollama installed",
+      "runtimeMissing": "Ollama not installed",
+      "serviceReady": "Service running",
+      "serviceMissing": "Service stopped",
+      "runtimeVersion": "Version: {{version}}",
+      "runtimeVersionUnknown": "Version: unknown",
+      "modelReady": "Model ready",
+      "modelMissing": "Model not pulled",
+      "defaultPreset": "Default preset",
+      "defaultModel": "Default: {{model}}"
+    },
+    "actions": {
+      "installRuntime": "Install Ollama",
+      "installing": "Installing...",
+      "enable": "Enable",
+      "enabling": "Enabling...",
+      "enabled": "Enabled"
+    },
+    "logs": {
+      "title": "Operation Logs"
+    },
+    "presets": {
+      "speed": {
+        "title": "Speed",
+        "description": "Best latency on low-end CPU devices."
+      },
+      "balanced": {
+        "title": "Balanced",
+        "description": "Recommended default for everyday tasks."
+      },
+      "quality": {
+        "title": "Quality",
+        "description": "Higher quality output with more CPU/RAM."
+      }
+    },
+    "toast": {
+      "statusFailed": "Failed to load local model status",
+      "installSuccess": "Ollama installed successfully",
+      "installFailed": "Failed to install Ollama",
+      "enableSuccess": "Local model enabled: {{model}}",
+      "enableFailed": "Failed to enable local model preset"
+    }
+  },
+  "ops": {
+    "title": "Intelligent Ops",
+    "description": "Built-in health checks and safe self-healing for ClawHarbor/OpenClaw.",
+    "status": {
+      "healthy": "Healthy",
+      "degraded": "Degraded",
+      "critical": "Critical"
+    },
+    "severity": {
+      "info": "Info",
+      "warn": "Warning",
+      "error": "Error"
+    },
+    "actionStatus": {
+      "pending": "Pending",
+      "running": "Running",
+      "success": "Success",
+      "failed": "Failed",
+      "rolledback": "Rolled Back",
+      "blocked": "Blocked"
+    },
+    "subsystems": {
+      "gateway": "Gateway",
+      "openclaw": "OpenClaw",
+      "localModel": "Local Model",
+      "teams": "Virtual Teams",
+      "scheduler": "Scheduler",
+      "copilot": "Ops Copilot"
+    },
+    "actions": {
+      "gatewayStart": "Start Gateway",
+      "gatewayRestart": "Restart Gateway",
+      "doctorFix": "Run doctor --fix",
+      "localModelServiceStart": "Start local model service",
+      "teamsRestartErrored": "Restart errored teams"
+    },
+    "controls": {
+      "autoRemediation": "Auto-remediation",
+      "autoRemediationDesc": "Automatically execute safe recovery actions when incidents are detected.",
+      "runCheck": "Run Check Now",
+      "checking": "Checking...",
+      "loading": "Loading..."
+    },
+    "labels": {
+      "healthScore": "Health score: {{score}}",
+      "activeIncidents": "Active incidents: {{count}}",
+      "autoRemediationActive": "Auto-remediation active",
+      "autoRemediationPaused": "Auto-remediation paused",
+      "doctorOk": "Doctor: OK",
+      "doctorFailed": "Doctor: Failed",
+      "lastCheckAt": "Last check: {{time}}",
+      "lastDoctorAt": "Last doctor: {{time}}",
+      "updatedAt": "Updated: {{time}}",
+      "copilot": "Copilot:"
+    },
+    "lists": {
+      "recentEvents": "Recent Events",
+      "recentActions": "Recent Actions"
+    },
+    "empty": {
+      "events": "No incidents recorded.",
+      "actions": "No remediation actions recorded."
+    },
+    "common": {
+      "notAvailable": "N/A"
+    },
+    "toast": {
+      "statusFailed": "Failed to load ops status",
+      "checkSuccess": "Health check completed",
+      "checkFailed": "Failed to run health check",
+      "pauseSuccess": "Auto-remediation paused",
+      "resumeSuccess": "Auto-remediation resumed",
+      "toggleFailed": "Failed to update auto-remediation setting"
+    }
   }
 }

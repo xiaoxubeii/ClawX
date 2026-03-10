@@ -371,6 +371,28 @@ function AddChannelDialog({ selectedType, onSelectType, onClose, onChannelAdded 
     warnings: string[];
   } | null>(null);
 
+  const connectChannelWithRetry = useCallback(async (channelId: ChannelType, maxAttempts = 4): Promise<void> => {
+    let lastError = 'Unknown connection error';
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const result = await window.electron.ipcRenderer.invoke(
+        'gateway:rpc',
+        'channels.connect',
+        { channelId }
+      ) as { success: boolean; error?: string };
+
+      if (result.success) {
+        return;
+      }
+
+      lastError = result.error || `Connect attempt ${attempt} failed`;
+      if (attempt < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+      }
+    }
+
+    throw new Error(lastError);
+  }, []);
+
   const meta: ChannelMeta | null = selectedType ? CHANNEL_META[selectedType] : null;
 
   // Load existing config when a channel type is selected
@@ -614,12 +636,14 @@ function AddChannelDialog({ selectedType, onSelectType, onClose, onChannelAdded 
 
       toast.success(t('toast.channelSaved', { name: meta.name }));
 
-      // Gateway restart is now handled server-side via debouncedRestart()
-      // inside the channel:saveConfig IPC handler, so we don't need to
-      // trigger it explicitly here.  This avoids cascading restarts when
-      // multiple config changes happen in quick succession (e.g. during
-      // the setup wizard).
-      toast.success(t('toast.channelConnecting', { name: meta.name }));
+      // Save config first, then trigger one explicit connect attempt so
+      // Feishu/other token channels become available immediately.
+      try {
+        await connectChannelWithRetry(selectedType);
+        toast.success(`${meta.name} 已连接`);
+      } catch (connectError) {
+        toast.warning(`${meta.name} 配置已保存，但自动连接失败：${String(connectError)}`);
+      }
 
       // Brief delay so user can see the success state before dialog closes
       await new Promise((resolve) => setTimeout(resolve, 800));

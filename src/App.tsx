@@ -16,6 +16,9 @@ import { Skills } from './pages/Skills';
 import { Cron } from './pages/Cron';
 import { Settings } from './pages/Settings';
 import { Setup } from './pages/Setup';
+import { Teams } from './pages/Teams';
+import { Ops } from './pages/Ops';
+import { OpenClawManager } from './pages/OpenClawManager';
 import { useSettingsStore } from './stores/settings';
 import { useGatewayStore } from './stores/gateway';
 
@@ -162,8 +165,12 @@ function App() {
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/channels" element={<Channels />} />
             <Route path="/skills" element={<Skills />} />
+            <Route path="/teams" element={<Teams />} />
+            <Route path="/teams/:teamId" element={<Teams />} />
             <Route path="/cron" element={<Cron />} />
             <Route path="/settings/*" element={<Settings />} />
+            <Route path="/ops" element={<Ops />} />
+            <Route path="/openclaw-manager" element={<OpenClawManager />} />
           </Route>
         </Routes>
 

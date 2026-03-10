@@ -1,0 +1,152 @@
+{
+  "title": "Teams",
+  "subtitle": "Manage active teams, use built-in templates, or pull remote seeds from market.",
+  "tabs": {
+    "builtin": "Built-in",
+    "market": "Market"
+  },
+  "list": {
+    "createTeam": "Create Team",
+    "templateBadge": "Template: {{id}}"
+  },
+  "market": {
+    "description": "Search and pull remote team seeds from ClawHub, then bootstrap into a local virtual team.",
+    "empty": "No built-in templates available",
+    "useTemplate": "Use Template",
+    "rolesCount": "{{count}} roles",
+    "page": "Page {{current}} / {{total}}",
+    "prev": "Previous",
+    "next": "Next",
+    "searchPlaceholder": "Search remote team seeds",
+    "searchButton": "Search",
+    "searching": "Searching market...",
+    "noResults": "No remote results",
+    "emptyPrompt": "Search by keyword to load remote team seeds.",
+    "searchError": "Remote search failed",
+    "useSeed": "Create from Seed",
+    "source": "Source"
+  },
+  "create": {
+    "title": "Create Team",
+    "description": "Create quickly from a template, or start from a custom baseline.",
+    "fromTemplate": "From Template",
+    "custom": "Custom",
+    "template": "Template",
+    "nameOverride": "Team Name (optional override)",
+    "createFromTemplate": "Create from Template",
+    "templateRequired": "Please choose a template",
+    "creating": "Creating...",
+    "agentPresetTitle": "OpenClaw Agent Preset",
+    "agentPresetDescription": "Apply this agent profile to roles created in this step.",
+    "agentPromptPlaceholder": "Optional system prompt override. Leave empty to auto-generate by role."
+  },
+  "management": {
+    "title": "Team Instances",
+    "description": "Manage teams already created on this device.",
+    "loading": "Loading teams...",
+    "empty": "No teams yet. Create one to start automation.",
+    "open": "Open Team",
+    "quickStats": "{{roles}} roles · {{running}} running · {{queued}} queued"
+  },
+  "template": {
+    "title": "Built-in Templates",
+    "description": "Bootstrap vertical teams with reusable templates.",
+    "create": "Create from Template",
+    "nameOverridePlaceholder": "Optional: override team name"
+  },
+  "custom": {
+    "title": "Custom Team",
+    "description": "Create a team from a blank baseline.",
+    "name": "Team Name",
+    "domain": "Domain",
+    "descriptionLabel": "Description",
+    "namePlaceholder": "e.g. Legal Intelligence Cell",
+    "domainPlaceholder": "legal / finance / hr",
+    "descriptionPlaceholder": "Describe goals, scope, and operating boundaries.",
+    "create": "Create Team"
+  },
+  "detail": {
+    "back": "Back to Teams",
+    "missingTitle": "Team Not Found",
+    "missing": "Team not found or already removed.",
+    "status": "Team Status",
+    "gateway": "Feishu Gateway",
+    "gatewayHint": "Configured from Channels / Setup",
+    "gatewayConnected": "Connected",
+    "gatewayDisconnected": "Disconnected",
+    "throughput": "Task Throughput",
+    "throughputValue": "Running {{running}} / Queued {{queued}}",
+    "descriptionEmpty": "No team description",
+    "lastUpdated": "Last updated {{time}}",
+    "start": "Start",
+    "hibernate": "Hibernate",
+    "dissolve": "Dissolve",
+    "overviewTitle": "Runtime Overview",
+    "overviewDescription": "Review team status, Feishu connectivity, and current throughput."
+  },
+  "roles": {
+    "title": "Role Configuration (SOUL Source)",
+    "description": "Save to regenerate each role SOUL.md profile.",
+    "enable": "Enabled",
+    "persona": "Persona",
+    "keywords": "Keywords (comma-separated)",
+    "responsibilities": "Responsibilities (comma-separated)",
+    "boundaries": "Boundaries (comma-separated)",
+    "save": "Save Role Config",
+    "agentTitle": "OpenClaw Agent",
+    "agentDescription": "Model/runtime fields used to launch and route this role.",
+    "agentProvider": "Provider",
+    "agentModel": "Model",
+    "agentSystemPrompt": "System Prompt",
+    "agentTemperature": "Temperature",
+    "agentMaxTokens": "Max Tokens"
+  },
+  "dispatch": {
+    "title": "Task Dispatch & Routing",
+    "description": "Support explicit assignment or implicit routing by intent.",
+    "taskInput": "Task Input",
+    "taskPlaceholder": "Example: @Data Analyst analyze 30-day registration funnel",
+    "assignedRole": "Assigned Role",
+    "auto": "Auto route",
+    "submit": "Dispatch Task",
+    "recentTasks": "Recent Tasks",
+    "noTasks": "No tasks yet",
+    "logs": "Decision & Execution Logs",
+    "noLogs": "No logs yet"
+  },
+  "dialog": {
+    "dissolveTitle": "Dissolve Team",
+    "dissolveMessage": "This will delete local configuration and SOUL assets for {{name}}. This action cannot be undone.",
+    "dissolveConfirm": "Confirm Dissolve",
+    "cancel": "Cancel"
+  },
+  "actions": {
+    "clearError": "Clear"
+  },
+  "toast": {
+    "teamCreated": "Team created: {{name}}",
+    "customCreated": "Custom team created",
+    "marketSeedCreated": "Team created from market seed: {{name}}",
+    "nameRequired": "Team name is required",
+    "rolesSaved": "Role configuration saved",
+    "teamStarted": "Team started",
+    "teamHibernated": "Team hibernated",
+    "taskInputRequired": "Task input is required",
+    "taskDispatched": "Task dispatched",
+    "teamDissolved": "Team dissolved"
+  },
+  "status": {
+    "stopped": "Stopped",
+    "starting": "Starting",
+    "running": "Running",
+    "hibernating": "Hibernating",
+    "error": "Error",
+    "idle": "Idle",
+    "busy": "Busy",
+    "queued": "Queued",
+    "completed": "Completed",
+    "failed": "Failed",
+    "info": "Info",
+    "warn": "Warning"
+  }
+}

@@ -1,0 +1,152 @@
+{
+  "title": "团队",
+  "subtitle": "管理本地团队，使用内置模板，或从远端市场拉取团队种子。",
+  "tabs": {
+    "builtin": "内置",
+    "market": "市场"
+  },
+  "list": {
+    "createTeam": "创建团队",
+    "templateBadge": "模板: {{id}}"
+  },
+  "market": {
+    "description": "从 ClawHub 远端拉取团队种子，并快速孵化为本地虚拟团队。",
+    "empty": "暂无内置模板",
+    "useTemplate": "使用此模板",
+    "rolesCount": "{{count}} 个角色",
+    "page": "第 {{current}} / {{total}} 页",
+    "prev": "上一页",
+    "next": "下一页",
+    "searchPlaceholder": "搜索远端团队种子",
+    "searchButton": "搜索",
+    "searching": "正在搜索市场...",
+    "noResults": "未找到远端结果",
+    "emptyPrompt": "输入关键词以加载远端团队种子。",
+    "searchError": "远端搜索失败",
+    "useSeed": "按种子创建",
+    "source": "来源"
+  },
+  "create": {
+    "title": "创建团队",
+    "description": "从模板快速创建，或从空白配置开始。",
+    "fromTemplate": "模板创建",
+    "custom": "自定义创建",
+    "template": "选择模板",
+    "nameOverride": "团队名称（可选覆盖）",
+    "createFromTemplate": "按模板创建",
+    "templateRequired": "请选择一个模板",
+    "creating": "创建中...",
+    "agentPresetTitle": "OpenClaw Agent 预设",
+    "agentPresetDescription": "本步骤创建的角色会统一套用此 Agent 配置。",
+    "agentPromptPlaceholder": "可选系统提示词覆盖。留空时按角色自动生成。"
+  },
+  "management": {
+    "title": "团队实例",
+    "description": "管理当前设备已创建的团队。",
+    "loading": "团队加载中...",
+    "empty": "暂无团队，请先创建团队。",
+    "open": "进入团队",
+    "quickStats": "角色 {{roles}} · 运行中 {{running}} · 排队 {{queued}}"
+  },
+  "template": {
+    "title": "内置模板",
+    "description": "使用可复用模板快速孵化垂直团队。",
+    "create": "按模板创建",
+    "nameOverridePlaceholder": "可选：覆盖模板团队名称"
+  },
+  "custom": {
+    "title": "自定义团队",
+    "description": "从空白配置快速创建团队。",
+    "name": "团队名称",
+    "domain": "业务域",
+    "descriptionLabel": "描述",
+    "namePlaceholder": "例如：法务智囊团",
+    "domainPlaceholder": "legal / finance / hr",
+    "descriptionPlaceholder": "描述团队目标、范围与职责边界。",
+    "create": "创建团队"
+  },
+  "detail": {
+    "back": "返回团队",
+    "missingTitle": "团队不存在",
+    "missing": "团队不存在或已被删除。",
+    "status": "团队状态",
+    "gateway": "飞书网关",
+    "gatewayHint": "配置入口：Channels / Setup",
+    "gatewayConnected": "已连接",
+    "gatewayDisconnected": "未连接",
+    "throughput": "任务吞吐",
+    "throughputValue": "运行 {{running}} / 排队 {{queued}}",
+    "descriptionEmpty": "未填写团队描述",
+    "lastUpdated": "最后更新 {{time}}",
+    "start": "启动",
+    "hibernate": "休眠",
+    "dissolve": "解散",
+    "overviewTitle": "团队运行总览",
+    "overviewDescription": "统一查看团队状态、飞书连接与任务吞吐。"
+  },
+  "roles": {
+    "title": "角色配置（SOUL 来源）",
+    "description": "保存后会重新生成各角色的 SOUL.md。",
+    "enable": "启用",
+    "persona": "个性设定",
+    "keywords": "关键词（逗号分隔）",
+    "responsibilities": "职责（逗号分隔）",
+    "boundaries": "边界（逗号分隔）",
+    "save": "保存角色配置",
+    "agentTitle": "OpenClaw Agent",
+    "agentDescription": "该角色运行时使用的模型与调度字段。",
+    "agentProvider": "Provider",
+    "agentModel": "Model",
+    "agentSystemPrompt": "System Prompt",
+    "agentTemperature": "Temperature",
+    "agentMaxTokens": "Max Tokens"
+  },
+  "dispatch": {
+    "title": "任务分发与路由",
+    "description": "支持显式指派与隐式意图路由。",
+    "taskInput": "任务内容",
+    "taskPlaceholder": "例如：@数据分析师 分析最近 30 天注册转化漏斗",
+    "assignedRole": "指派角色",
+    "auto": "自动路由",
+    "submit": "分发任务",
+    "recentTasks": "最近任务",
+    "noTasks": "暂无任务记录",
+    "logs": "决策与执行日志",
+    "noLogs": "暂无日志"
+  },
+  "dialog": {
+    "dissolveTitle": "确认解散团队",
+    "dissolveMessage": "将删除团队 {{name}} 的本地配置和 SOUL 资产，此操作不可撤销。",
+    "dissolveConfirm": "确认解散",
+    "cancel": "取消"
+  },
+  "actions": {
+    "clearError": "清除"
+  },
+  "toast": {
+    "teamCreated": "团队已创建：{{name}}",
+    "customCreated": "已创建自定义团队",
+    "marketSeedCreated": "已按市场种子创建团队：{{name}}",
+    "nameRequired": "请填写团队名称",
+    "rolesSaved": "角色配置已保存",
+    "teamStarted": "团队已启动",
+    "teamHibernated": "团队已休眠",
+    "taskInputRequired": "请输入任务内容",
+    "taskDispatched": "任务已分发",
+    "teamDissolved": "团队已解散"
+  },
+  "status": {
+    "stopped": "已停止",
+    "starting": "启动中",
+    "running": "运行中",
+    "hibernating": "休眠中",
+    "error": "错误",
+    "idle": "空闲",
+    "busy": "忙碌",
+    "queued": "排队中",
+    "completed": "已完成",
+    "failed": "失败",
+    "info": "信息",
+    "warn": "警告"
+  }
+}

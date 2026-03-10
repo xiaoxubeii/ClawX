@@ -50,5 +50,7 @@
         "cacheRead": "Cache read {{value}}",
         "cacheWrite": "Cache write {{value}}",
         "cost": "Cost ${{amount}}"
-    }
+    },
+    "title": "Dashboard",
+    "subtitle": "System status, gateway health, and quick operational shortcuts."
 }

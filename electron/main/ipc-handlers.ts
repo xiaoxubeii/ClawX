@@ -4,6 +4,7 @@
  */
 import { ipcMain, BrowserWindow, shell, dialog, app, nativeImage } from 'electron';
 import { existsSync, cpSync, mkdirSync, rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join, extname, basename } from 'node:path';
 import crypto from 'node:crypto';
@@ -23,7 +24,14 @@ import {
   getAllProvidersWithKeyInfo,
   type ProviderConfig,
 } from '../utils/secure-storage';
-import { getOpenClawStatus, getOpenClawDir, getOpenClawConfigDir, getOpenClawSkillsDir, ensureDir } from '../utils/paths';
+import {
+  getOpenClawStatus,
+  getOpenClawDir,
+  getOpenClawConfigDir,
+  getOpenClawSkillsDir,
+  getOpenClawEntryPath,
+  ensureDir,
+} from '../utils/paths';
 import { getOpenClawCliCommand } from '../utils/openclaw-cli';
 import { getAllSettings, getSetting, resetSettings, setSetting, type AppSettings } from '../utils/store';
 import {
@@ -54,6 +62,24 @@ import { deviceOAuthManager, OAuthProviderType } from '../utils/device-oauth';
 import { applyProxySettings } from './proxy';
 import { proxyAwareFetch } from '../utils/proxy-fetch';
 import { getRecentTokenUsageHistory } from '../utils/token-usage';
+import { TeamOrchestrator } from '../team/orchestrator';
+import type {
+  CreateTeamPayload,
+  DispatchTaskPayload,
+  UpdateFeishuPayload,
+  UpdateTeamPayload,
+} from '../team/types';
+import {
+  LocalModelManager,
+  type LocalModelPresetId,
+  type LocalModelPullProgress,
+} from '../utils/local-model-manager';
+import { OpsOrchestrator } from '../ops/orchestrator';
+import {
+  extractVoiceCallId,
+  getVoiceCallPluginState,
+  saveVoiceCallPluginConfig,
+} from '../utils/voice-call';
 
 /**
  * For custom/ollama providers, derive a unique key for OpenClaw config files
@@ -123,6 +149,61 @@ async function getProviderFallbackModelRefs(config: ProviderConfig): Promise<str
   return results;
 }
 
+let teamOrchestratorSingleton: TeamOrchestrator | null = null;
+let teamShutdownHookRegistered = false;
+
+function getTeamOrchestrator(): TeamOrchestrator {
+  if (!teamOrchestratorSingleton) {
+    teamOrchestratorSingleton = new TeamOrchestrator();
+  }
+
+  if (!teamShutdownHookRegistered) {
+    teamShutdownHookRegistered = true;
+    app.once('before-quit', () => {
+      if (!teamOrchestratorSingleton) return;
+      void teamOrchestratorSingleton.shutdownAllTeams().catch((error) => {
+        logger.warn('Failed to shutdown team runtimes during quit:', error);
+      });
+    });
+  }
+
+  return teamOrchestratorSingleton;
+}
+
+let localModelManagerSingleton: LocalModelManager | null = null;
+let localModelProgressBridgeBound = false;
+
+function getLocalModelManager(): LocalModelManager {
+  if (!localModelManagerSingleton) {
+    localModelManagerSingleton = new LocalModelManager();
+  }
+  return localModelManagerSingleton;
+}
+
+let opsOrchestratorSingleton: OpsOrchestrator | null = null;
+
+function getOpsOrchestrator(
+  gatewayManager: GatewayManager,
+  teamOrchestrator: TeamOrchestrator,
+  localModelManager: LocalModelManager,
+): OpsOrchestrator {
+  if (!opsOrchestratorSingleton) {
+    opsOrchestratorSingleton = new OpsOrchestrator(
+      gatewayManager,
+      teamOrchestrator,
+      localModelManager,
+    );
+    void opsOrchestratorSingleton.start().catch((error) => {
+      logger.error('Failed to start OpsOrchestrator:', error);
+    });
+
+    app.once('before-quit', () => {
+      opsOrchestratorSingleton?.stop();
+    });
+  }
+  return opsOrchestratorSingleton;
+}
+
 /**
  * Register all IPC handlers
  */
@@ -131,6 +212,10 @@ export function registerIpcHandlers(
   clawHubService: ClawHubService,
   mainWindow: BrowserWindow
 ): void {
+  const teamOrchestrator = getTeamOrchestrator();
+  const localModelManager = getLocalModelManager();
+  const opsOrchestrator = getOpsOrchestrator(gatewayManager, teamOrchestrator, localModelManager);
+
   // Gateway handlers
   registerGatewayHandlers(gatewayManager, mainWindow);
 
@@ -139,6 +224,12 @@ export function registerIpcHandlers(
 
   // OpenClaw handlers
   registerOpenClawHandlers();
+
+  // Voice Call plugin handlers
+  registerVoiceCallHandlers(gatewayManager);
+
+  // Local model handlers
+  registerLocalModelHandlers(localModelManager, gatewayManager, mainWindow);
 
   // Provider handlers
   registerProviderHandlers(gatewayManager);
@@ -184,6 +275,15 @@ export function registerIpcHandlers(
 
   // File staging handlers (upload/send separation)
   registerFileHandlers();
+
+  // Virtual team handlers
+  registerTeamHandlers(teamOrchestrator, mainWindow);
+
+  // Intelligent Ops handlers
+  registerOpsHandlers(opsOrchestrator, mainWindow);
+
+  // Feishu inbound -> team routing -> Feishu reply bridge
+  registerFeishuTeamBridge(gatewayManager, teamOrchestrator);
 }
 
 /**
@@ -793,6 +893,120 @@ function registerOpenClawHandlers(): void {
   });
 
 
+  // Run OpenClaw doctor (check/fix) and return detailed execution result
+  ipcMain.handle('openclaw:doctor', async (_, payload: unknown) => {
+    const request = (payload && typeof payload === 'object')
+      ? payload as { fix?: unknown; timeoutMs?: unknown }
+      : {};
+
+    const fix = request.fix === true;
+    const rawTimeout = typeof request.timeoutMs === 'number' ? request.timeoutMs : 60000;
+    const timeoutMs = Math.min(180000, Math.max(5000, Math.floor(rawTimeout)));
+
+    const status = getOpenClawStatus();
+    const entryPath = getOpenClawEntryPath();
+
+    if (!status.packageExists || !existsSync(entryPath)) {
+      const message = `OpenClaw package not found at: ${status.dir}`;
+      return {
+        success: false,
+        code: -1,
+        signal: null,
+        stdout: '',
+        stderr: message,
+        output: message,
+        durationMs: 0,
+        command: '',
+      };
+    }
+
+    const args = [entryPath, 'doctor', ...(fix ? ['--fix'] : [])];
+    const command = `${process.execPath} ${args.join(' ')}`;
+    const startedAt = Date.now();
+
+    try {
+      const result = await new Promise<{
+        code: number | null;
+        signal: NodeJS.Signals | null;
+        stdout: string;
+        stderr: string;
+        timedOut: boolean;
+      }>((resolve, reject) => {
+        const child = spawn(process.execPath, args, {
+          cwd: status.dir,
+          env: {
+            ...process.env,
+            ELECTRON_RUN_AS_NODE: '1',
+            OPENCLAW_NO_RESPAWN: '1',
+            OPENCLAW_EMBEDDED_IN: 'ClawHarbor',
+          },
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+
+        let stdout = '';
+        let stderr = '';
+        let timedOut = false;
+
+        const timeout = setTimeout(() => {
+          timedOut = true;
+          child.kill('SIGTERM');
+          setTimeout(() => {
+            child.kill('SIGKILL');
+          }, 1500).unref();
+        }, timeoutMs);
+        timeout.unref();
+
+        child.stdout.on('data', (chunk) => {
+          stdout += chunk.toString();
+        });
+
+        child.stderr.on('data', (chunk) => {
+          stderr += chunk.toString();
+        });
+
+        child.once('error', (error) => {
+          clearTimeout(timeout);
+          reject(error);
+        });
+
+        child.once('close', (code, signal) => {
+          clearTimeout(timeout);
+          if (timedOut && code === null) {
+            resolve({ code: 124, signal: signal ?? 'SIGTERM', stdout, stderr, timedOut });
+            return;
+          }
+          resolve({ code, signal, stdout, stderr, timedOut });
+        });
+      });
+
+      const combined = [result.stdout.trim(), result.stderr.trim()].filter(Boolean).join('\n');
+      return {
+        success: result.code === 0,
+        code: result.code,
+        signal: result.signal,
+        stdout: result.stdout,
+        stderr: result.stderr,
+        output: combined || 'No output',
+        durationMs: Date.now() - startedAt,
+        command,
+        timedOut: result.timedOut,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        code: -1,
+        signal: null,
+        stdout: '',
+        stderr: String(error),
+        output: String(error),
+        durationMs: Date.now() - startedAt,
+        command,
+        timedOut: false,
+      };
+    }
+  });
+
   // ==================== Channel Configuration Handlers ====================
 
   // Save channel configuration
@@ -905,6 +1119,369 @@ function registerOpenClawHandlers(): void {
     } catch (error) {
       console.error('Failed to validate channel credentials:', error);
       return { success: false, valid: false, errors: [String(error)], warnings: [] };
+    }
+  });
+}
+
+
+function registerVoiceCallHandlers(gatewayManager: GatewayManager): void {
+  ipcMain.handle('voicecall:getConfig', async () => {
+    try {
+      const data = await getVoiceCallPluginState();
+      return { success: true, data };
+    } catch (error) {
+      logger.error('voicecall:getConfig failed', error);
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('voicecall:saveConfig', async (_, payload: unknown) => {
+    try {
+      const input = (payload && typeof payload === 'object')
+        ? payload as { enabled?: boolean; config?: Record<string, unknown> }
+        : {};
+
+      const data = await saveVoiceCallPluginConfig({
+        enabled: input.enabled,
+        config: input.config,
+      });
+
+      return { success: true, data };
+    } catch (error) {
+      logger.error('voicecall:saveConfig failed', error);
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('voicecall:status', async (_, params?: unknown) => {
+    try {
+      const result = await gatewayManager.rpc('voicecall.status', params);
+      return { success: true, result };
+    } catch (error) {
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('voicecall:initiate', async (_, params?: unknown) => {
+    try {
+      const result = await gatewayManager.rpc('voicecall.initiate', params);
+      return { success: true, result };
+    } catch (error) {
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('voicecall:continue', async (_, params?: unknown) => {
+    try {
+      const result = await gatewayManager.rpc('voicecall.continue', params);
+      return { success: true, result };
+    } catch (error) {
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('voicecall:speak', async (_, params?: unknown) => {
+    try {
+      const result = await gatewayManager.rpc('voicecall.speak', params);
+      return { success: true, result };
+    } catch (error) {
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('voicecall:end', async (_, params?: unknown) => {
+    try {
+      const result = await gatewayManager.rpc('voicecall.end', params);
+      return { success: true, result };
+    } catch (error) {
+      return { success: false, error: String(error) };
+    }
+  });
+
+  ipcMain.handle('voicecall:mockSmokeTest', async (_, payload?: unknown) => {
+    try {
+      const request = (payload && typeof payload === 'object')
+        ? payload as { to?: unknown; message?: unknown; mode?: unknown }
+        : {};
+
+      const saved = await saveVoiceCallPluginConfig({
+        enabled: true,
+        config: {
+          provider: 'mock',
+        },
+      });
+
+      const to = typeof request.to === 'string' && request.to.trim()
+        ? request.to.trim()
+        : (saved.config.toNumber || '+15550005678');
+      const message = typeof request.message === 'string' && request.message.trim()
+        ? request.message.trim()
+        : 'ClawHarbor voice-call mock smoke test';
+      const mode = request.mode === 'notify' || request.mode === 'conversation'
+        ? request.mode
+        : 'conversation';
+
+      const initiated = await gatewayManager.rpc('voicecall.initiate', { to, message, mode });
+      const callId = extractVoiceCallId(initiated);
+
+      if (!callId) {
+        return {
+          success: true,
+          result: {
+            configured: saved,
+            initiated,
+            callId: null,
+            warning: 'Mock call initiated but callId was not returned by Gateway',
+          },
+        };
+      }
+
+      let continued: unknown;
+      try {
+        continued = await gatewayManager.rpc('voicecall.continue', {
+          callId,
+          message: 'Follow-up from ClawHarbor mock test',
+        });
+      } catch (error) {
+        continued = { error: String(error) };
+      }
+
+      let status: unknown;
+      try {
+        status = await gatewayManager.rpc('voicecall.status', { callId });
+      } catch (error) {
+        status = { error: String(error) };
+      }
+
+      let ended: unknown;
+      try {
+        ended = await gatewayManager.rpc('voicecall.end', { callId });
+      } catch (error) {
+        ended = { error: String(error) };
+      }
+
+      return {
+        success: true,
+        result: {
+          configured: saved,
+          callId,
+          initiated,
+          continued,
+          status,
+          ended,
+        },
+      };
+    } catch (error) {
+      logger.error('voicecall:mockSmokeTest failed', error);
+      return { success: false, error: String(error) };
+    }
+  });
+}
+
+interface LocalModelStatusPayload {
+  runtimeInstalled: boolean;
+  runtimeVersion: string | null;
+  serviceRunning: boolean;
+  installedModels: string[];
+  ollamaBinaryPath: string | null;
+  presets: ReturnType<LocalModelManager['listPresets']>;
+  defaultProviderId: string | null;
+  defaultProviderType: string | null;
+  defaultModel: string | null;
+  defaultPresetId: LocalModelPresetId | null;
+}
+
+function resolveLocalModelPresetId(payload: unknown): LocalModelPresetId {
+  const presetCandidate =
+    typeof payload === 'string'
+      ? payload
+      : ((payload && typeof payload === 'object'
+        ? (payload as { presetId?: unknown }).presetId
+        : undefined) as string | undefined);
+
+  if (presetCandidate === 'speed' || presetCandidate === 'balanced' || presetCandidate === 'quality') {
+    return presetCandidate;
+  }
+
+  throw new Error('Invalid local model preset id');
+}
+
+/**
+ * Local model (Ollama) IPC handlers
+ */
+function registerLocalModelHandlers(
+  localModelManager: LocalModelManager,
+  gatewayManager: GatewayManager,
+  mainWindow: BrowserWindow
+): void {
+  const resolveStatus = async (): Promise<LocalModelStatusPayload> => {
+    const runtimeStatus = await localModelManager.getStatus();
+
+    const defaultProviderId = await getDefaultProvider() ?? null;
+    let defaultProviderType: string | null = null;
+    let defaultModel: string | null = null;
+
+    if (defaultProviderId) {
+      const provider = await getProvider(defaultProviderId);
+      defaultProviderType = provider?.type ?? null;
+      defaultModel = provider?.model ?? null;
+    }
+
+    const defaultPreset = localModelManager.findPresetByModel(defaultModel);
+
+    return {
+      ...runtimeStatus,
+      defaultProviderId,
+      defaultProviderType,
+      defaultModel,
+      defaultPresetId: defaultPreset?.id ?? null,
+    };
+  };
+
+  if (!localModelProgressBridgeBound) {
+    localModelProgressBridgeBound = true;
+    localModelManager.on('pull-progress', (payload: LocalModelPullProgress) => {
+      if (!mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('localModel:pullProgress', payload);
+      }
+    });
+  }
+
+  ipcMain.handle('localModel:status', async () => {
+    try {
+      return {
+        success: true,
+        data: await resolveStatus(),
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: String(error),
+      };
+    }
+  });
+
+  ipcMain.handle('localModel:installRuntime', async () => {
+    try {
+      const installResult = await localModelManager.installRuntime();
+      return {
+        success: installResult.success,
+        data: await resolveStatus(),
+        output: installResult.output,
+        error: installResult.success ? undefined : installResult.output,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: String(error),
+      };
+    }
+  });
+
+  ipcMain.handle('localModel:pullPreset', async (_, payload: unknown) => {
+    try {
+      const presetId = resolveLocalModelPresetId(payload);
+      const pullResult = await localModelManager.pullPreset(presetId);
+      return {
+        success: true,
+        data: {
+          presetId: pullResult.preset.id,
+          model: pullResult.preset.model,
+          status: await resolveStatus(),
+        },
+        output: pullResult.output,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: String(error),
+      };
+    }
+  });
+
+  ipcMain.handle('localModel:enablePreset', async (_, payload: unknown) => {
+    try {
+      const presetId = resolveLocalModelPresetId(payload);
+      const pullResult = await localModelManager.pullPreset(presetId);
+      const providerId = 'ollama';
+      const providerApiKey = 'ollama-local';
+      const now = new Date().toISOString();
+      const existingProvider = await getProvider(providerId);
+
+      const providerConfig: ProviderConfig = {
+        id: providerId,
+        name: existingProvider?.name || 'Ollama (Local)',
+        type: 'ollama',
+        baseUrl: 'http://127.0.0.1:11434/v1',
+        model: pullResult.preset.model,
+        fallbackModels: existingProvider?.fallbackModels,
+        fallbackProviderIds: existingProvider?.fallbackProviderIds,
+        enabled: true,
+        createdAt: existingProvider?.createdAt || now,
+        updatedAt: now,
+      };
+
+      await saveProvider(providerConfig);
+      await storeApiKey(providerId, providerApiKey);
+      await setDefaultProvider(providerId);
+
+      const openClawProviderKey = getOpenClawProviderKey(providerConfig.type, providerConfig.id);
+      await saveProviderKeyToOpenClaw(openClawProviderKey, providerApiKey);
+
+      await syncProviderConfigToOpenClaw(openClawProviderKey, providerConfig.model, {
+        baseUrl: providerConfig.baseUrl,
+        api: 'openai-completions',
+      });
+
+      await updateAgentModelProvider(openClawProviderKey, {
+        baseUrl: providerConfig.baseUrl,
+        api: 'openai-completions',
+        models: providerConfig.model
+          ? [{ id: providerConfig.model, name: providerConfig.model }]
+          : [],
+        apiKey: providerApiKey,
+      });
+
+      const fallbackModels = await getProviderFallbackModelRefs(providerConfig);
+      const modelOverride = providerConfig.model
+        ? `${openClawProviderKey}/${providerConfig.model}`
+        : undefined;
+
+      await setOpenClawDefaultModelWithOverride(
+        openClawProviderKey,
+        modelOverride,
+        {
+          baseUrl: providerConfig.baseUrl,
+          api: 'openai-completions',
+        },
+        fallbackModels
+      );
+
+      const gatewayStateBefore = gatewayManager.getStatus().state;
+      if (gatewayStateBefore === 'stopped' || gatewayStateBefore === 'error') {
+        await gatewayManager.start();
+      } else {
+        await gatewayManager.restart();
+      }
+
+      const status = await resolveStatus();
+      return {
+        success: true,
+        data: {
+          presetId,
+          model: pullResult.preset.model,
+          providerId,
+          gatewayState: gatewayManager.getStatus().state,
+          status,
+        },
+        output: pullResult.output,
+      };
+    } catch (error) {
+      logger.error('localModel:enablePreset failed', error);
+      return {
+        success: false,
+        error: String(error),
+      };
     }
   });
 }
@@ -2122,6 +2699,574 @@ function registerFileHandlers(): void {
   });
 }
 
+type TeamIpcResponse<T> =
+  | { success: true; data: T }
+  | { success: false; error: string };
+
+type UnknownRecord = Record<string, unknown>;
+
+type FeishuInboundTaskContext = {
+  sessionKey: string;
+  eventId: string;
+  teamId: string;
+};
+
+const FEISHU_BRIDGE_EVENT_TTL_MS = 10 * 60 * 1000;
+const FEISHU_BRIDGE_MAX_RECENT_EVENTS = 1000;
+
+function asRecord(value: unknown): UnknownRecord | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  return value as UnknownRecord;
+}
+
+function pickString(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+function extractTextContent(value: unknown): string {
+  if (typeof value === 'string') {
+    return value.trim();
+  }
+
+  if (!Array.isArray(value)) {
+    return '';
+  }
+
+  const lines: string[] = [];
+  for (const block of value) {
+    const blockRecord = asRecord(block);
+    if (!blockRecord) continue;
+
+    const blockType = pickString(blockRecord.type)?.toLowerCase();
+    if (blockType && blockType !== 'text') continue;
+
+    const text = pickString(blockRecord.text);
+    if (text) {
+      lines.push(text);
+    }
+  }
+
+  return lines.join('\n').trim();
+}
+
+function opsOk<T>(data: T): { success: true; data: T } {
+  return { success: true, data };
+}
+
+function opsFail(error: unknown): { success: false; error: string } {
+  return { success: false, error: String(error) };
+}
+
+function registerOpsHandlers(opsOrchestrator: OpsOrchestrator, mainWindow: BrowserWindow): void {
+  ipcMain.handle('ops:status', async () => {
+    try {
+      return opsOk(await opsOrchestrator.getStatus());
+    } catch (error) {
+      return opsFail(error);
+    }
+  });
+
+  ipcMain.handle('ops:events:list', async (_, limit?: unknown) => {
+    try {
+      const safeLimit = typeof limit === 'number' && Number.isFinite(limit)
+        ? Math.min(300, Math.max(1, Math.floor(limit)))
+        : 50;
+      return opsOk(await opsOrchestrator.listEvents(safeLimit));
+    } catch (error) {
+      return opsFail(error);
+    }
+  });
+
+  ipcMain.handle('ops:actions:list', async (_, limit?: unknown) => {
+    try {
+      const safeLimit = typeof limit === 'number' && Number.isFinite(limit)
+        ? Math.min(500, Math.max(1, Math.floor(limit)))
+        : 50;
+      return opsOk(await opsOrchestrator.listActions(safeLimit));
+    } catch (error) {
+      return opsFail(error);
+    }
+  });
+
+  ipcMain.handle('ops:runCheckNow', async () => {
+    try {
+      return opsOk(await opsOrchestrator.runCheckNow('manual'));
+    } catch (error) {
+      return opsFail(error);
+    }
+  });
+
+  ipcMain.handle('ops:pauseAutoRemediation', async () => {
+    try {
+      return opsOk(await opsOrchestrator.pauseAutoRemediation());
+    } catch (error) {
+      return opsFail(error);
+    }
+  });
+
+  ipcMain.handle('ops:resumeAutoRemediation', async () => {
+    try {
+      return opsOk(await opsOrchestrator.resumeAutoRemediation());
+    } catch (error) {
+      return opsFail(error);
+    }
+  });
+
+  opsOrchestrator.on('updated', (payload) => {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('ops:updated', payload);
+    }
+  });
+
+  opsOrchestrator.on('event', (payload) => {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('ops:event', payload);
+    }
+  });
+
+  opsOrchestrator.on('action', (payload) => {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('ops:action', payload);
+    }
+  });
+}
+
+function selectRunningTeamId(teamOrchestrator: TeamOrchestrator): string | null {
+  const runningTeams = teamOrchestrator
+    .listTeams()
+    .filter((team) => team.status === 'running');
+
+  if (runningTeams.length === 0) {
+    return null;
+  }
+
+  runningTeams.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  return runningTeams[0]?.id ?? null;
+}
+
+function parseFeishuInboundMessage(input: unknown): {
+  eventId: string;
+  sessionKey: string;
+  content: string;
+  channelId: string;
+} | null {
+  const envelope = asRecord(input);
+  if (!envelope) {
+    return null;
+  }
+
+  const state = pickString(envelope.state)?.toLowerCase();
+  if (state && state !== 'final') {
+    return null;
+  }
+
+  const message = asRecord(envelope.message) ?? envelope;
+  const metadata = asRecord(message.metadata);
+  const context = asRecord(message.context)
+    ?? asRecord(message.ctx)
+    ?? asRecord(envelope.context)
+    ?? asRecord(envelope.ctx);
+  const role = pickString(message.role)?.toLowerCase();
+  if (role && role !== 'user') {
+    return null;
+  }
+
+  const senderId = pickString(message.from)
+    ?? pickString(context?.from)
+    ?? pickString(metadata?.senderId)
+    ?? pickString(metadata?.senderUsername)
+    ?? pickString(metadata?.senderE164);
+  if (!role && !senderId) {
+    return null;
+  }
+
+  const channelId = (
+    pickString(message.channelId)
+    ?? pickString(message.channel)
+    ?? pickString(message.originatingChannel)
+    ?? pickString(message.surface)
+    ?? pickString(message.provider)
+    ?? pickString(context?.channelId)
+    ?? pickString(context?.channel)
+    ?? pickString(metadata?.channelId)
+    ?? pickString(metadata?.originatingChannel)
+    ?? pickString(metadata?.surface)
+    ?? pickString(metadata?.provider)
+  )?.toLowerCase();
+  if (channelId !== 'feishu') {
+    return null;
+  }
+
+  const content = (
+    pickString(message.content)
+    ?? extractTextContent(message.content)
+    ?? pickString(context?.content)
+    ?? extractTextContent(context?.content)
+    ?? pickString(envelope.content)
+    ?? extractTextContent(envelope.content)
+  ).trim();
+  if (!content) {
+    return null;
+  }
+
+  const sessionKey = pickString(envelope.sessionKey)
+    ?? pickString(message.sessionKey)
+    ?? pickString(context?.sessionKey)
+    ?? pickString(metadata?.sessionKey);
+  if (!sessionKey) {
+    return null;
+  }
+
+  const messageId = pickString(message.messageId)
+    ?? pickString(context?.messageId)
+    ?? pickString(metadata?.messageId);
+  const runId = pickString(envelope.runId)
+    ?? pickString(message.runId)
+    ?? pickString(context?.runId);
+  const seq = typeof envelope.seq === 'number' && Number.isFinite(envelope.seq)
+    ? String(Math.floor(envelope.seq))
+    : '';
+  const eventId = messageId
+    ?? (runId ? `${runId}:${seq || '0'}` : `${sessionKey}:${content.slice(0, 80)}`);
+
+  return {
+    eventId,
+    sessionKey,
+    content,
+    channelId,
+  };
+}
+
+function registerFeishuTeamBridge(
+  gatewayManager: GatewayManager,
+  teamOrchestrator: TeamOrchestrator
+): void {
+  const seenInboundEvents = new Map<string, number>();
+  const taskReplyContext = new Map<string, FeishuInboundTaskContext>();
+
+  const rememberInboundEvent = (eventId: string): boolean => {
+    const now = Date.now();
+    for (const [key, ts] of seenInboundEvents.entries()) {
+      if (now - ts > FEISHU_BRIDGE_EVENT_TTL_MS) {
+        seenInboundEvents.delete(key);
+      }
+    }
+
+    if (seenInboundEvents.has(eventId)) {
+      return false;
+    }
+
+    seenInboundEvents.set(eventId, now);
+    while (seenInboundEvents.size > FEISHU_BRIDGE_MAX_RECENT_EVENTS) {
+      const oldest = seenInboundEvents.keys().next().value as string | undefined;
+      if (!oldest) break;
+      seenInboundEvents.delete(oldest);
+    }
+    return true;
+  };
+
+  gatewayManager.on('chat:message', (data) => {
+    const normalized = parseFeishuInboundMessage(asRecord(data)?.message ?? data);
+    if (!normalized) return;
+
+    if (!rememberInboundEvent(normalized.eventId)) {
+      logger.debug(`[FeishuBridge] Duplicate inbound event skipped: ${normalized.eventId}`);
+      return;
+    }
+
+    void (async () => {
+      try {
+        await teamOrchestrator.ensureInitialized();
+        const teamId = selectRunningTeamId(teamOrchestrator);
+        if (!teamId) {
+          logger.warn(
+            `[FeishuBridge] No running team available for inbound message ${normalized.eventId}`
+          );
+          return;
+        }
+
+        const task = await teamOrchestrator.dispatchTask(teamId, {
+          input: normalized.content,
+        });
+        taskReplyContext.set(task.id, {
+          sessionKey: normalized.sessionKey,
+          eventId: normalized.eventId,
+          teamId,
+        });
+
+        logger.info(
+          `[FeishuBridge] Routed inbound event ${normalized.eventId} to team=${teamId} task=${task.id}`
+        );
+      } catch (error) {
+        logger.error(
+          `[FeishuBridge] Failed to route inbound message ${normalized.eventId}:`,
+          error
+        );
+      }
+    })();
+  });
+
+  teamOrchestrator.on('task-changed', (task) => {
+    const context = taskReplyContext.get(task.id);
+    if (!context) return;
+
+    if (task.status !== 'completed' && task.status !== 'failed') {
+      return;
+    }
+
+    void (async () => {
+      try {
+        const message = task.status === 'completed'
+          ? (task.result?.trim() || '[Team completed, but no output returned.]')
+          : `任务执行失败：${task.error || 'Unknown error'}`;
+
+        await gatewayManager.rpc('chat.send', {
+          sessionKey: context.sessionKey,
+          message,
+          deliver: true,
+          idempotencyKey: `clawx-team-feishu:${task.id}:${task.status}`,
+        }, 120000);
+
+        logger.info(
+          `[FeishuBridge] Replied to Feishu for task=${task.id} team=${context.teamId} event=${context.eventId}`
+        );
+      } catch (error) {
+        logger.error(
+          `[FeishuBridge] Failed to reply Feishu for task=${task.id} event=${context.eventId}:`,
+          error
+        );
+      } finally {
+        taskReplyContext.delete(task.id);
+      }
+    })();
+  });
+}
+
+function teamOk<T>(data: T): TeamIpcResponse<T> {
+  return { success: true, data };
+}
+
+function teamFail<T>(error: unknown): TeamIpcResponse<T> {
+  return { success: false, error: String(error) };
+}
+
+function expectNonEmptyString(input: unknown, fieldName: string): string {
+  if (typeof input !== 'string') {
+    throw new Error(`${fieldName} must be a string`);
+  }
+  const trimmed = input.trim();
+  if (!trimmed) {
+    throw new Error(`${fieldName} is required`);
+  }
+  return trimmed;
+}
+
+function registerTeamHandlers(teamOrchestrator: TeamOrchestrator, mainWindow: BrowserWindow): void {
+  void teamOrchestrator.ensureInitialized().catch((error) => {
+    logger.error('Failed to initialize TeamOrchestrator:', error);
+  });
+
+  ipcMain.handle('team:listTemplates', async (_, payload: unknown) => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      const body = payload as { locale?: string } | undefined;
+      const persistedLocale = await getSetting('language');
+      const locale = typeof body?.locale === 'string' ? body.locale : persistedLocale;
+      return teamOk(teamOrchestrator.listTemplates(locale));
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:list', async () => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      return teamOk(teamOrchestrator.listTeams());
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:get', async (_, teamId: unknown) => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      const id = expectNonEmptyString(teamId, 'teamId');
+      return teamOk(teamOrchestrator.getTeam(id));
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:createFromTemplate', async (_, payload: unknown) => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      const body = payload as { templateId?: string; name?: string; locale?: string };
+      const templateId = expectNonEmptyString(body?.templateId, 'templateId');
+      const persistedLocale = await getSetting('language');
+      const locale = typeof body?.locale === 'string' ? body.locale : persistedLocale;
+      const team = await teamOrchestrator.createTeamFromTemplate(templateId, body?.name, locale);
+      return teamOk(team);
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:create', async (_, payload: unknown) => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      const team = await teamOrchestrator.createTeam(payload as CreateTeamPayload);
+      return teamOk(team);
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:update', async (_, teamId: unknown, payload: unknown) => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      const id = expectNonEmptyString(teamId, 'teamId');
+      const updated = await teamOrchestrator.updateTeam(id, payload as UpdateTeamPayload);
+      return teamOk(updated);
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:updateFeishu', async (_, teamId: unknown, payload: unknown) => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      const id = expectNonEmptyString(teamId, 'teamId');
+      const updated = await teamOrchestrator.updateFeishu(id, payload as UpdateFeishuPayload);
+      return teamOk(updated);
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:start', async (_, teamId: unknown) => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      const id = expectNonEmptyString(teamId, 'teamId');
+      const runtime = await teamOrchestrator.startTeam(id);
+      return teamOk(runtime);
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:hibernate', async (_, teamId: unknown) => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      const id = expectNonEmptyString(teamId, 'teamId');
+      const runtime = await teamOrchestrator.hibernateTeam(id);
+      return teamOk(runtime);
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:dissolve', async (_, teamId: unknown) => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      const id = expectNonEmptyString(teamId, 'teamId');
+      await teamOrchestrator.dissolveTeam(id);
+      return teamOk(true);
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:dispatchTask', async (_, teamId: unknown, payload: unknown) => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      const id = expectNonEmptyString(teamId, 'teamId');
+      const task = await teamOrchestrator.dispatchTask(id, payload as DispatchTaskPayload);
+      return teamOk(task);
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:getTasks', async (_, teamId: unknown, limit?: unknown) => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      const id = expectNonEmptyString(teamId, 'teamId');
+      const safeLimit = typeof limit === 'number' && Number.isFinite(limit)
+        ? Math.min(500, Math.max(1, Math.floor(limit)))
+        : 100;
+      return teamOk(teamOrchestrator.getTasks(id, safeLimit));
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:getLogs', async (_, teamId: unknown, limit?: unknown) => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      const id = expectNonEmptyString(teamId, 'teamId');
+      const safeLimit = typeof limit === 'number' && Number.isFinite(limit)
+        ? Math.min(500, Math.max(1, Math.floor(limit)))
+        : 200;
+      return teamOk(teamOrchestrator.getLogs(id, safeLimit));
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:getRuntime', async (_, teamId: unknown) => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      const id = expectNonEmptyString(teamId, 'teamId');
+      return teamOk(teamOrchestrator.getRuntime(id));
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  ipcMain.handle('team:getRuntimeOverview', async () => {
+    try {
+      await teamOrchestrator.ensureInitialized();
+      return teamOk(teamOrchestrator.getRuntimeOverview());
+    } catch (error) {
+      return teamFail(error);
+    }
+  });
+
+  teamOrchestrator.on('team-changed', (team) => {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('team:changed', team);
+    }
+  });
+
+  teamOrchestrator.on('team-removed', (teamId: string) => {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('team:removed', { teamId });
+    }
+  });
+
+  teamOrchestrator.on('runtime-changed', (snapshot) => {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('team:runtime', snapshot);
+    }
+  });
+
+  teamOrchestrator.on('task-changed', (task) => {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('team:task', task);
+    }
+  });
+
+  teamOrchestrator.on('log', (entry) => {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('team:log', entry);
+    }
+  });
+}
+
 /**
  * Session IPC handlers
  *
@@ -2260,4 +3405,3 @@ function registerSessionHandlers(): void {
     }
   });
 }
-

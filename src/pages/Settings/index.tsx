@@ -14,6 +14,7 @@ import {
   Download,
   Copy,
   FileText,
+  Cpu,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,11 +31,29 @@ import { ProvidersSettings } from '@/components/settings/ProvidersSettings';
 import { UpdateSettings } from '@/components/settings/UpdateSettings';
 import { useTranslation } from 'react-i18next';
 import { SUPPORTED_LANGUAGES } from '@/i18n';
+import type {
+  LocalModelEnableResult,
+  LocalModelOperationResult,
+  LocalModelPresetId,
+  LocalModelPullProgress,
+  LocalModelStatus,
+} from '@/types/local-model';
 type ControlUiInfo = {
   url: string;
   token: string;
   port: number;
 };
+
+const LOCAL_MODEL_PRESET_FALLBACK: Array<{
+  id: LocalModelPresetId;
+  model: string;
+  minRamGb: number;
+  recommendedRamGb: number;
+}> = [
+  { id: 'speed', model: 'qwen2.5:0.5b', minRamGb: 4, recommendedRamGb: 8 },
+  { id: 'balanced', model: 'qwen2.5:3b', minRamGb: 8, recommendedRamGb: 16 },
+  { id: 'quality', model: 'qwen2.5:7b', minRamGb: 12, recommendedRamGb: 24 },
+];
 
 export function Settings() {
   const { t } = useTranslation('settings');
@@ -65,7 +84,10 @@ export function Settings() {
     setDevModeUnlocked,
   } = useSettingsStore();
 
-  const { status: gatewayStatus, restart: restartGateway } = useGatewayStore();
+  const {
+    status: gatewayStatus,
+    restart: restartGateway,
+  } = useGatewayStore();
   const currentVersion = useUpdateStore((state) => state.currentVersion);
   const updateSetAutoDownload = useUpdateStore((state) => state.setAutoDownload);
   const [controlUiInfo, setControlUiInfo] = useState<ControlUiInfo | null>(null);
@@ -78,6 +100,22 @@ export function Settings() {
   const [proxyBypassRulesDraft, setProxyBypassRulesDraft] = useState('');
   const [proxyEnabledDraft, setProxyEnabledDraft] = useState(false);
   const [savingProxy, setSavingProxy] = useState(false);
+  const [localModelStatus, setLocalModelStatus] = useState<LocalModelStatus | null>(null);
+  const [loadingLocalModelStatus, setLoadingLocalModelStatus] = useState(false);
+  const [localModelAction, setLocalModelAction] = useState<'idle' | 'install' | 'enable:speed' | 'enable:balanced' | 'enable:quality'>('idle');
+  const [localModelLogs, setLocalModelLogs] = useState<string[]>([]);
+
+  const toEnableAction = (presetId: LocalModelPresetId): 'enable:speed' | 'enable:balanced' | 'enable:quality' => {
+    switch (presetId) {
+      case 'speed':
+        return 'enable:speed';
+      case 'balanced':
+        return 'enable:balanced';
+      case 'quality':
+      default:
+        return 'enable:quality';
+    }
+  };
 
   const isWindows = window.electron.platform === 'win32';
   const showCliTools = true;
@@ -106,6 +144,83 @@ export function Settings() {
     }
   };
 
+  const appendLocalModelLog = (line: string) => {
+    setLocalModelLogs((prev) => {
+      const next = [...prev, line];
+      return next.slice(-240);
+    });
+  };
+
+  const refreshLocalModelStatus = async () => {
+    setLoadingLocalModelStatus(true);
+    try {
+      const result = await window.electron.ipcRenderer.invoke('localModel:status') as LocalModelOperationResult<LocalModelStatus>;
+      if (result.success && result.data) {
+        setLocalModelStatus(result.data);
+      } else {
+        throw new Error(result.error || 'Failed to load local model status');
+      }
+    } catch (error) {
+      toast.error(`${t('localModel.toast.statusFailed')}: ${String(error)}`);
+    } finally {
+      setLoadingLocalModelStatus(false);
+    }
+  };
+
+  const handleInstallLocalModelRuntime = async () => {
+    setLocalModelAction('install');
+    setLocalModelLogs([]);
+    try {
+      const result = await window.electron.ipcRenderer.invoke('localModel:installRuntime') as LocalModelOperationResult<LocalModelStatus>;
+      if (result.output) {
+        appendLocalModelLog(result.output);
+      }
+      if (result.success) {
+        if (result.data) {
+          setLocalModelStatus(result.data);
+        } else {
+          await refreshLocalModelStatus();
+        }
+        toast.success(t('localModel.toast.installSuccess'));
+      } else {
+        throw new Error(result.error || t('localModel.toast.installFailed'));
+      }
+    } catch (error) {
+      toast.error(`${t('localModel.toast.installFailed')}: ${String(error)}`);
+    } finally {
+      setLocalModelAction('idle');
+    }
+  };
+
+  const handleEnableLocalModelPreset = async (presetId: LocalModelPresetId) => {
+    setLocalModelAction(toEnableAction(presetId));
+    setLocalModelLogs([]);
+    try {
+      const result = await window.electron.ipcRenderer.invoke(
+        'localModel:enablePreset',
+        { presetId }
+      ) as LocalModelOperationResult<LocalModelEnableResult>;
+
+      if (result.output) {
+        appendLocalModelLog(result.output);
+      }
+
+      if (!result.success || !result.data) {
+        throw new Error(result.error || t('localModel.toast.enableFailed'));
+      }
+
+      setLocalModelStatus(result.data.status);
+      toast.success(
+        t('localModel.toast.enableSuccess', {
+          model: result.data.model,
+        })
+      );
+    } catch (error) {
+      toast.error(`${t('localModel.toast.enableFailed')}: ${String(error)}`);
+    } finally {
+      setLocalModelAction('idle');
+    }
+  };
   // Open developer console
   const openDevConsole = async () => {
     try {
@@ -152,6 +267,27 @@ export function Settings() {
       toast.error(`Failed to copy token: ${String(error)}`);
     }
   };
+
+  useEffect(() => {
+    void refreshLocalModelStatus();
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = window.electron.ipcRenderer.on(
+      'localModel:pullProgress',
+      (...args: unknown[]) => {
+        const payload = args[0] as LocalModelPullProgress | undefined;
+        if (!payload?.message) return;
+
+        const timestamp = new Date(payload.ts || Date.now()).toLocaleTimeString();
+        appendLocalModelLog('[' + timestamp + '] ' + payload.message);
+      }
+    );
+
+    return () => {
+      unsubscribe?.();
+    };
+  }, []);
 
   useEffect(() => {
     if (!showCliTools) return;
@@ -260,7 +396,7 @@ export function Settings() {
   };
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">{t('title')}</h1>
         <p className="text-muted-foreground">
@@ -333,6 +469,127 @@ export function Settings() {
         </CardHeader>
         <CardContent>
           <ProvidersSettings />
+        </CardContent>
+      </Card>
+
+      {/* Local Model */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Cpu className="h-5 w-5" />
+            {t('localModel.title')}
+          </CardTitle>
+          <CardDescription>{t('localModel.description')}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={localModelStatus?.runtimeInstalled ? 'success' : 'secondary'}>
+              {localModelStatus?.runtimeInstalled
+                ? t('localModel.status.runtimeReady')
+                : t('localModel.status.runtimeMissing')}
+            </Badge>
+            <Badge variant={localModelStatus?.serviceRunning ? 'success' : 'secondary'}>
+              {localModelStatus?.serviceRunning
+                ? t('localModel.status.serviceReady')
+                : t('localModel.status.serviceMissing')}
+            </Badge>
+            {localModelStatus?.defaultProviderType === 'ollama' && localModelStatus?.defaultModel && (
+              <Badge variant="success">
+                {t('localModel.status.defaultModel', { model: localModelStatus.defaultModel })}
+              </Badge>
+            )}
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            {localModelStatus?.runtimeVersion
+              ? t('localModel.status.runtimeVersion', { version: localModelStatus.runtimeVersion })
+              : t('localModel.status.runtimeVersionUnknown')}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => { void refreshLocalModelStatus(); }}
+              disabled={loadingLocalModelStatus || localModelAction !== 'idle'}
+            >
+              <RefreshCw className={`h-4 w-4 mr-2${loadingLocalModelStatus ? ' animate-spin' : ''}`} />
+              {t('common:actions.refresh')}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => { void handleInstallLocalModelRuntime(); }}
+              disabled={localModelAction !== 'idle'}
+            >
+              <RefreshCw className={`h-4 w-4 mr-2${localModelAction === 'install' ? ' animate-spin' : ''}`} />
+              {localModelAction === 'install'
+                ? t('localModel.actions.installing')
+                : t('localModel.actions.installRuntime')}
+            </Button>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-3">
+            {(localModelStatus?.presets ?? LOCAL_MODEL_PRESET_FALLBACK).map((preset) => {
+              const actionKey = toEnableAction(preset.id);
+              const isBusy = localModelAction === actionKey;
+              const isInstalled = !!localModelStatus?.installedModels.includes(preset.model);
+              const isDefaultPreset =
+                localModelStatus?.defaultProviderType === 'ollama'
+                && localModelStatus?.defaultPresetId === preset.id;
+
+              return (
+                <div key={preset.id} className="rounded-lg border border-border/70 bg-background/40 p-3 space-y-3">
+                  <div>
+                    <p className="font-medium">{t(`localModel.presets.${preset.id}.title`)}</p>
+                    <p className="text-xs text-muted-foreground mt-1">{t(`localModel.presets.${preset.id}.description`)}</p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground">{t('localModel.labels.model')}</p>
+                    <p className="font-mono text-xs break-all">{preset.model}</p>
+                  </div>
+
+                  <p className="text-xs text-muted-foreground">
+                    {t('localModel.labels.ram', {
+                      min: preset.minRamGb,
+                      recommend: preset.recommendedRamGb,
+                    })}
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={isInstalled ? 'success' : 'secondary'}>
+                      {isInstalled ? t('localModel.status.modelReady') : t('localModel.status.modelMissing')}
+                    </Badge>
+                    {isDefaultPreset && (
+                      <Badge variant="success">{t('localModel.status.defaultPreset')}</Badge>
+                    )}
+                  </div>
+
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    onClick={() => { void handleEnableLocalModelPreset(preset.id); }}
+                    disabled={localModelAction !== 'idle'}
+                  >
+                    <RefreshCw className={`h-4 w-4 mr-2${isBusy ? ' animate-spin' : ''}`} />
+                    {isBusy
+                      ? t('localModel.actions.enabling')
+                      : (isDefaultPreset ? t('localModel.actions.enabled') : t('localModel.actions.enable'))}
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+
+          {localModelLogs.length > 0 && (
+            <div className="rounded-lg border border-border/60 bg-black/10 dark:bg-black/40 p-3 space-y-2">
+              <p className="text-sm font-medium">{t('localModel.logs.title')}</p>
+              <pre className="text-xs text-muted-foreground bg-background/50 p-3 rounded max-h-56 overflow-auto whitespace-pre-wrap font-mono">
+                {localModelLogs.join('\n')}
+              </pre>
+            </div>
+          )}
         </CardContent>
       </Card>
 
